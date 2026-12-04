@@ -8,7 +8,7 @@ The Tour and Travels Management System project brings a travel agency's customer
 
 ## Implementation order
 
-Each row is a feature that can be reviewed and committed on its own. Customer search starts the customer management module and uses the existing database.
+Each row is a feature that can be reviewed and committed on its own.
 
 | Order | Feature | Status |
 | --- | --- | --- |
@@ -25,6 +25,31 @@ Each row is a feature that can be reviewed and committed on its own. Customer se
 The presentation also lists mobile apps, AI recommendations, supplier integrations, payment gateways, translation, and loyalty as future enhancements.
 
 The PDF and PowerPoint call for customer add, update, delete, and search, agent records, membership plans and expiry, booking records, payment records, and reports. The admin and agent data-flow diagrams also show destination administration, agent sign-in, service management, and booking changes and cancellation. Verified contact changes, account retirement, agent-to-booking assignment, and detailed booking history are implementation choices. HTTPS, restricted database credentials, account recovery, administrator MFA, and audit logs are deployment and security work beyond the presentation's secure admin login requirement.
+
+## Pending work
+
+| Priority | Work | Status |
+| --- | --- | --- |
+| 1 | Add travel agent accounts, agent sign-in, and booking assignments. Define which bookings, packages, and services each agent can manage. | Deferred |
+| 2 | Add membership plans, fees, enrollment, and expiry tracking. | Deferred |
+| 3 | Add simulated payments and payment reports with sample amounts, references, and statuses. Keep the flow test-only. | Deferred |
+| 4 | Add administration screens for destinations and package services. | Pending |
+| 5 | Reconcile the PDF and PowerPoint diagrams and data dictionary with the completed modules. Update the demo walkthrough with the final screens. | Pending |
+
+Departure readiness is an optional follow-up. Public hosting has a separate checklist under [Sign-in security](#sign-in-security).
+
+## Commit and push README updates
+
+Run these commands from the source checkout. Staging `README.md` by name keeps local scratch files out of the commit. Pushing `main` also publishes any earlier local commits on that branch.
+
+```powershell
+Set-Location D:\octCoding\sahil
+git add -- README.md
+if ($LASTEXITCODE -ne 0) { throw 'Git staging failed.' }
+git commit -m "Document remaining project scope"
+if ($LASTEXITCODE -ne 0) { throw 'Git commit failed.' }
+git push origin main
+```
 
 ## What to build beyond the presentation
 
