@@ -92,9 +92,10 @@ export function Customers({ data }) {
         </form>
         {data.customers.length ? <div className="surface table-responsive">
             <table className="table align-middle mb-0">
-                <thead><tr><th scope="col">Name</th><th scope="col">Email</th></tr></thead>
+                <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Action</th></tr></thead>
                 <tbody>{data.customers.map(customer => <tr key={customer.id}>
                     <td>{customer.name}</td><td>{customer.email}</td>
+                    <td><a href={pageUrl('customer', { id: customer.id })}>Edit</a></td>
                 </tr>)}</tbody>
             </table>
         </div> : <p>No customers found.</p>}
@@ -103,6 +104,21 @@ export function Customers({ data }) {
             {data.nextCustomer !== null &&
                 <a href={pageUrl('customers', { q: data.search, after: data.nextCustomer })}>Next page</a>}
         </nav>}
+    </section>;
+}
+
+export function EditCustomer({ data, ActionForm }) {
+    const { customer } = data;
+    return <section className="container section-space narrow">
+        <a href={pageUrl('customers')}>Back to customers</a>
+        <h1 className="mt-3">Edit customer</h1>
+        <ActionForm action="customer-name" className="surface p-4">
+            <p>{customer.email}</p>
+            <label htmlFor="customer-name" className="form-label">Customer name</label>
+            <input className="form-control mb-3" id="customer-name" name="name" defaultValue={customer.name}
+                required maxLength={100} />
+            <button className="btn btn-primary">Save name</button>
+        </ActionForm>
     </section>;
 }
 

@@ -21,7 +21,9 @@ function packageCard(array $package): void
 {
     ?>
     <article class="trip-card h-100">
-        <img src="<?= e($package['image_url']) ?>" alt="" loading="lazy" width="600" height="400">
+        <?php if ($package['image_url'] !== ''): ?>
+            <img src="<?= e($package['image_url']) ?>" alt="" loading="lazy" width="600" height="400">
+        <?php endif; ?>
         <div class="p-4">
             <p class="meta mb-2"><?= e($package['destination']) ?> · <?= e($package['days']) ?> days · <?= e($package['trip_type']) ?></p>
             <h3 class="h4"><?= e($package['title']) ?></h3>
@@ -39,7 +41,8 @@ $titles = [
     'home' => 'Explore trips', 'surprise' => 'Surprise Destination',
     'package' => $package['title'] ?? 'Package', 'packing' => 'Packing checklist',
     'login' => 'Sign in', 'register' => 'Create an account', 'trips' => 'My bookings',
-    'admin' => 'Admin dashboard', 'customers' => 'Customers', 'edit' => $id ? 'Edit package' : 'Add package',
+    'admin' => 'Admin dashboard', 'customers' => 'Customers', 'customer' => 'Edit customer',
+    'edit' => $id ? 'Edit package' : 'Add package',
     'missing' => 'Page unavailable', 'database' => 'Database setup',
 ];
 ?>
@@ -139,7 +142,9 @@ $titles = [
         <section class="container section-space">
             <div class="row g-4">
                 <div class="col-lg-8">
-                    <img class="detail-image mb-4" src="<?= e($package['image_url']) ?>" alt="">
+                    <?php if ($package['image_url'] !== ''): ?>
+                        <img class="detail-image mb-4" src="<?= e($package['image_url']) ?>" alt="">
+                    <?php endif; ?>
                     <p class="meta mb-2"><?= e($package['destination']) ?>, <?= e($package['region']) ?> · <?= e($package['days']) ?> days · <?= e($package['trip_type']) ?></p>
                     <h1><?= e($package['title']) ?></h1>
                     <p class="lead"><?= nl2br(e($package['description'])) ?></p>
@@ -314,10 +319,13 @@ $titles = [
             <?php if ($customers): ?>
                 <div class="surface table-responsive">
                     <table class="table align-middle mb-0">
-                        <thead><tr><th scope="col">Name</th><th scope="col">Email</th></tr></thead>
+                        <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Action</th></tr></thead>
                         <tbody>
                         <?php foreach ($customers as $customer): ?>
-                            <tr><td><?= e($customer['name']) ?></td><td><?= e($customer['email']) ?></td></tr>
+                            <tr>
+                                <td><?= e($customer['name']) ?></td><td><?= e($customer['email']) ?></td>
+                                <td><a href="<?= e(url('customer', ['id' => $customer['id']])) ?>">Edit</a></td>
+                            </tr>
                         <?php endforeach; ?>
                         </tbody>
                     </table>
@@ -333,6 +341,19 @@ $titles = [
                     <?php endif; ?>
                 </nav>
             <?php endif; ?>
+        </section>
+    <?php elseif ($page === 'customer'): ?>
+        <section class="container section-space narrow">
+            <a href="<?= e(url('customers')) ?>">Back to customers</a>
+            <h1 class="mt-3">Edit customer</h1>
+            <form method="post" class="surface p-4">
+                <?php formFields('customer-name'); ?>
+                <p><?= e($customer['email']) ?></p>
+                <label for="customer-name" class="form-label">Customer name</label>
+                <input class="form-control mb-3" id="customer-name" name="name" required maxlength="100"
+                    value="<?= e($error ? field($_POST, 'name') : $customer['name']) ?>">
+                <button class="btn btn-primary">Save name</button>
+            </form>
         </section>
     <?php elseif ($page === 'edit'): ?>
         <section class="container section-space narrow">

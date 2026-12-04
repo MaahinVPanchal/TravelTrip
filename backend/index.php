@@ -11,6 +11,17 @@ session_set_cookie_params([
 ]);
 session_start();
 
+$now = time();
+if (isset($_SESSION['user_id'])) {
+    if ($now - ($_SESSION['last_activity'] ?? $now) >= 1800) {
+        $_SESSION = ['flash' => 'Your session expired. Please sign in again.'];
+        session_regenerate_id(true);
+        redirect('login');
+    } else {
+        $_SESSION['last_activity'] = $now;
+    }
+}
+
 $page = field($_GET, 'page') ?: 'home';
 $id = (int) field($_GET, 'id');
 $error = '';
@@ -57,6 +68,18 @@ try {
                         }
                         $account = ['id' => db()->lastInsertId(), 'role' => 'customer'];
                     } else {
+                        $retryAfter = loginRetryAfter($_SERVER['REMOTE_ADDR'] ?? '');
+                        if ($retryAfter > 0) {
+                            header('Retry-After: ' . $retryAfter);
+                            $message = 'Too many sign-in attempts. Please try again in a few minutes.';
+                            if (defined('TRAVELTRIP_JSON')) {
+                                jsonResponse(['error' => $message], 429);
+                            }
+                            http_response_code(429);
+                            $page = 'login';
+                            $error = $message;
+                            break;
+                        }
                         $account = query('SELECT id, role, password_hash FROM users WHERE email = ?', [$email])->fetch();
                         if (!$account || strlen($password) > 72 || str_contains($password, "\0")
                             || !password_verify($password, $account['password_hash'])) {
@@ -64,7 +87,7 @@ try {
                         }
                     }
                     session_regenerate_id(true);
-                    $_SESSION = ['user_id' => $account['id']];
+                    $_SESSION = ['user_id' => $account['id'], 'last_activity' => $now];
                     $returnPage = field($_GET, 'return') === 'packing' ? 'packing' : 'package';
                     redirect($account['role'] === 'admin' ? 'admin' : ($id > 0 ? $returnPage : 'home'),
                         $id > 0 ? ['id' => $id] : []);
@@ -73,6 +96,24 @@ try {
                     $_SESSION = [];
                     session_regenerate_id(true);
                     redirect();
+
+                case 'customer-name':
+                    requireUser($user, true);
+                    if ($page !== 'customer' || $id < 1) {
+                        throw new DomainException('Select a customer to edit.');
+                    }
+                    $name = field($_POST, 'name');
+                    if ($name === '' || mb_strlen($name) > 100) {
+                        throw new DomainException('Enter a customer name of 1 to 100 characters.');
+                    }
+                    $updated = query("UPDATE users SET name = ? WHERE id = ? AND role = 'customer'", [$name, $id]);
+                    if (!$updated->rowCount() && !query(
+                        "SELECT id FROM users WHERE id = ? AND role = 'customer'", [$id]
+                    )->fetch()) {
+                        redirect('customer', ['id' => $id]);
+                    }
+                    $_SESSION['flash'] = 'Customer name saved.';
+                    redirect('customer', ['id' => $id]);
 
                 case 'book':
                     requireUser($user);
@@ -238,6 +279,15 @@ try {
             }
             break;
 
+        case 'customer':
+            requireUser($user, true);
+            $customer = query("SELECT id, name, email FROM users WHERE id = ? AND role = 'customer'", [$id])->fetch();
+            if (!$customer) {
+                $page = 'missing';
+                http_response_code(404);
+            }
+            break;
+
         case 'customers':
             requireUser($user, true);
             $search = mb_substr(field($_GET, 'q'), 0, 254);
@@ -309,6 +359,7 @@ if (defined('TRAVELTRIP_JSON')) {
                 return $result;
             }, $bookings),
         ],
+        'customer' => ['customer' => $customer],
         'customers' => ['customers' => $customers, 'search' => $search, 'after' => $after, 'nextCustomer' => $nextCustomer],
         'edit' => ['package' => $package, 'destinations' => $destinations],
         default => [],

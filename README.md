@@ -13,13 +13,14 @@ Each row is a feature that can be reviewed and committed on its own. Customer se
 | Order | Feature | Status |
 | --- | --- | --- |
 | 1 | Administrator customer directory with name and email search | Implemented |
-| 2 | Administrator customer creation, contact updates, and account retirement that preserves booking history | Planned |
-| 3 | Travel agent records and booking assignments | Planned |
-| 4 | Membership plans, fees, enrollment, and expiry | Planned |
-| 5 | Booking history with status changes and agency notes | Planned |
-| 6 | Payment ledger with amounts, references, and outstanding balances | Planned |
-| 7 | Customer, booking, and payment reports with date filters | Planned |
-| 8 | Departure readiness with permit and booking deadlines, packing tasks, and a weather contingency plan | Planned |
+| 2 | Administrator customer name editing | Implemented |
+| 3 | Administrator customer creation, verified contact updates, and account retirement that preserves booking history | Planned |
+| 4 | Travel agent records and booking assignments | Planned |
+| 5 | Membership plans, fees, enrollment, and expiry | Planned |
+| 6 | Booking history with status changes and agency notes | Planned |
+| 7 | Payment ledger with amounts, references, and outstanding balances | Planned |
+| 8 | Customer, booking, and payment reports with date filters | Planned |
+| 9 | Departure readiness with permit and booking deadlines, packing tasks, and a weather contingency plan | Planned |
 
 The presentation also lists mobile apps, AI recommendations, supplier integrations, payment gateways, translation, and loyalty as future enhancements.
 
@@ -29,29 +30,124 @@ ORN already offers bundled journeys, tour managers, on-trip support, and an app 
 
 TravelTrip can build on its weather and packing features by giving travelers and small Indian agencies a shared departure checklist. Start with staff-entered permit and booking deadlines, traveler packing tasks, and a prewritten backup plan for weather-sensitive activities. Show which tasks remain open and flag forecast information when it becomes available near departure. This is a product hypothesis for TravelTrip to validate with agencies.
 
-## Run locally with XAMPP
+## Run locally with XAMPP on Windows
 
-1. Deploy the project, including `backend/.htaccess`, to `D:\xammp\htdocs\roamwell`. Adjust the drive and folder in the examples if you installed XAMPP elsewhere. Keep Git metadata outside Apache's document root.
-2. Start Apache and MySQL in the XAMPP Control Panel. Open `http://localhost/phpmyadmin/` and import `backend/schema.sql` from the server-level **Import** tab. The schema creates the `roamwell` database and adds sample trips.
-3. The default configuration uses the local database on port 3306 with XAMPP’s default root login. If your settings differ, copy `backend/config.example.php` to `backend/config.local.php` and enter your connection details. Leave the PDO MySQL extension enabled.
-4. Open PowerShell and create an administrator. Save the generated password displayed in the terminal.
+These PowerShell commands assume XAMPP is installed at `D:\xammp` and Git is on your PATH. If your installation is elsewhere, replace `D:\xammp` in the commands. Node.js is only needed for the React UI.
 
-   ```powershell
-   cd D:\xammp\htdocs\roamwell
-   & D:\xammp\php\php.exe .\backend\create-admin.php admin@example.com
-   ```
+### 1. Clone TravelTrip into htdocs
 
-5. With Node.js 22.12+ installed, open a terminal in the copied project and run:
+Run this once for a fresh deployment. The working files go into `htdocs\roamwell` while Git metadata stays outside Apache's document root. The project-level `.htaccess` restricts the app to local requests, disables directory listings, and blocks HTTP access to dotfiles.
 
-   ```powershell
-   cd D:\xammp\htdocs\roamwell\frontend
-   npm install
-   npm run dev
-   ```
+```powershell
+$xampp = 'D:\xammp'
+$project = Join-Path $xampp 'htdocs\roamwell'
+$repo = 'https://github.com/MaahinVPanchal/TravelTrip.git'
 
-6. Open the Vite URL printed in the terminal. Vite proxies requests from the React frontend to Apache at `http://localhost/roamwell/backend/api.php`. If Apache uses a different port or project folder, set `TRAVELTRIP_BACKEND_URL` in `frontend/.env.local` to the full Apache backend directory URL, including `/backend/`, then restart Vite.
+if (Test-Path -LiteralPath $project) {
+    throw "The project folder already exists. Use the update command below."
+}
 
-To serve React directly from XAMPP, run `npm run build` in `frontend/` and open `http://localhost/roamwell/frontend/dist/`. Keep `frontend/` and `backend/` as sibling directories. The PHP-rendered fallback is available at `http://localhost/roamwell/backend/`. Bootstrap, web fonts, demo photos, and live weather require internet access.
+git clone --separate-git-dir "$xampp\roamwell.git" $repo $project
+if ($LASTEXITCODE -ne 0) { throw "TravelTrip clone failed." }
+
+@'
+Options -Indexes
+Require local
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+'@ | Set-Content -LiteralPath (Join-Path $project '.htaccess') -Encoding ascii
+```
+
+To deploy commits from an existing local checkout, set `$repo = 'D:\octCoding\sahil'` before running the clone. For an existing deployment, run the following to pull commits from the source configured when you cloned it.
+
+```powershell
+git -C D:\xammp\htdocs\roamwell pull --ff-only
+```
+
+### 2. Start Apache and MySQL from PowerShell
+
+If XAMPP's Apache or MySQL is already running, skip the corresponding command. Open two PowerShell windows and keep both open while the servers run.
+
+**Apache window**
+
+```powershell
+& 'D:\xammp\apache_start.bat'
+```
+
+**MySQL window** (XAMPP's bundled MariaDB)
+
+```powershell
+& 'D:\xammp\mysql_start.bat'
+```
+
+Open [the XAMPP dashboard](http://localhost/dashboard/) to check Apache. In a third PowerShell window, check that the database server answers on port 3306.
+
+```powershell
+& 'D:\xammp\mysql\bin\mysql.exe' --no-defaults -h 127.0.0.1 -P 3306 -u root -e 'SELECT VERSION();'
+```
+
+### 3. Import the database
+
+Run the import for a fresh database or after pulling this update into an existing deployment. The schema can be rerun to add the sign-in limit table and missing demo packages while preserving existing accounts, bookings, and package edits.
+
+```powershell
+& 'D:\xammp\mysql\bin\mysql.exe' --no-defaults -h 127.0.0.1 -P 3306 -u root --default-character-set=utf8mb4 -e 'source D:/xammp/htdocs/roamwell/backend/schema.sql'
+& 'D:\xammp\mysql\bin\mysql.exe' --no-defaults -h 127.0.0.1 -P 3306 -u root -D roamwell -e 'SELECT COUNT(*) AS active_trips FROM tour_packages WHERE active = 1;'
+```
+
+The schema creates the `roamwell` database and seeds 16 active trips on a new install. The 12 additional itineraries and travel tips are based on Ministry of Tourism destination guides. Prices and inclusions are sample data, and bookings are requests within TravelTrip. [Incredible India itineraries](https://www.incredibleindia.gov.in/en/trips/trip-listing) · [Rajasthan destinations](https://www.incredibleindia.gov.in/en/destinations/rajasthan)
+
+You can also import `D:\xammp\htdocs\roamwell\backend\schema.sql` using the server-level **Import** tab in [phpMyAdmin](http://localhost/phpmyadmin/).
+
+The app defaults to `127.0.0.1:3306`, database `roamwell`, and XAMPP's local `root` account with an empty password. If you changed the database port or credentials, use those settings in the commands above. If root has a password, add `-p` to prompt for it. Copy the PHP config example and edit the local copy to match your settings.
+
+```powershell
+Set-Location D:\xammp\htdocs\roamwell
+Copy-Item .\backend\config.example.php .\backend\config.local.php
+notepad.exe .\backend\config.local.php
+```
+
+### 4. Create accounts and check the UI
+
+Generate a local administrator account once. Save the password printed in PowerShell.
+
+```powershell
+Set-Location D:\xammp\htdocs\roamwell
+& 'D:\xammp\php\php.exe' .\backend\create-admin.php admin@example.com
+```
+
+| Page | What to verify |
+| --- | --- |
+| [Explore trips](http://localhost/roamwell/backend/) | The Roamwell home page loads and displays the sample tours. |
+| [Register](http://localhost/roamwell/backend/index.php?page=register) | Create a demo customer in an InPrivate window. |
+| [Sign in](http://localhost/roamwell/backend/index.php?page=login) | Sign in with the generated administrator credentials in your regular window. |
+| [Admin dashboard](http://localhost/roamwell/backend/index.php?page=admin) | The dashboard opens after admin sign-in. Select **Customers**. |
+| [Customers](http://localhost/roamwell/backend/index.php?page=customers) | Search by name or email, then select **Edit** to update the customer name. |
+
+### 5. Run the React UI if needed
+
+With Node.js 22.12+ installed and Apache and MySQL running, open another PowerShell window.
+
+```powershell
+Set-Location D:\xammp\htdocs\roamwell\frontend
+npm.cmd install
+npm.cmd run dev
+```
+
+Open the URL Vite prints, usually [http://localhost:5173/](http://localhost:5173/). Vite forwards API requests to the PHP backend through Apache. If Apache uses a different port or project path, set `TRAVELTRIP_BACKEND_URL` in `frontend/.env.local` to the full backend directory URL, such as `http://127.0.0.1:8080/roamwell/backend/`, and restart Vite.
+
+To serve a built copy through Apache, run `npm.cmd run build` from `frontend` and open [the built React UI](http://localhost/roamwell/frontend/dist/). Keep `frontend/` and `backend/` as sibling directories. Bootstrap, web fonts, demo photos, and live weather require internet access.
+
+### Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Browser cannot connect | Confirm the Apache window is still open. If Apache uses a different HTTP port, include it in the browser URL. |
+| Apache fails to start | Run `& 'D:\xammp\apache\bin\httpd.exe' -t -f 'D:/xammp/apache/conf/httpd.conf'` and check `D:\xammp\apache\logs\error.log`. |
+| Roamwell shows **Database setup** | Verify MySQL responds, confirm the schema was imported, and check the PHP database credentials and `pdo_mysql` extension. |
+| **Customers** redirects to sign-in or returns forbidden | Sign in with the administrator account. |
+| **Customers** is missing from the Admin dashboard | Run `git -C D:\xammp\htdocs\roamwell log -1 --oneline` to confirm the deployed checkout contains the customer directory change. |
 
 ## Demo walkthrough
 
@@ -61,6 +157,13 @@ To serve React directly from XAMPP, run `npm run build` in `frontend/` and open 
 4. Open the package’s packing checklist, choose the expected weather, check a few items, and save. Reopen the list to see the saved selections. The suggested items depend on trip type, duration, and the selected conditions.
 5. Open **Surprise Destination**, choose a trip type and maximum budget, and reveal a published package. Try a very small budget to see the no-match state.
 6. In the administrator session, open **Admin → Customers**. Search for part of a registered customer's name or email. Clear the search to browse all customers. The directory displays up to 50 customers per page.
+7. Book an added package, such as **Udaipur Lakes and Courtyards**. Choose a future departure and traveler count, confirm the request in **Admin**, and verify the new status in **My bookings**.
+
+## Sign-in security
+
+The app uses password hashing, session ID rotation, CSRF tokens for form submissions, and server-side role checks. Signed-in sessions expire after 30 minutes of inactivity. Sign-in accepts up to 30 submissions per client address in a ten-minute window, then returns HTTP 429 with a retry time. Clients sharing the same address share this limit, including requests forwarded by Vite.
+
+Before hosting a public deployment, use HTTPS and a dedicated least-privilege database account, add verified registration and account recovery, add MFA for administrators, and record sign-in and administrative changes in an audit log.
 
 The demo uses Indian destinations, INR prices, and departures in the Asia/Kolkata timezone.
 

@@ -29,6 +29,31 @@ function query(string $sql, array $parameters = []): PDOStatement
     return $statement;
 }
 
+function loginRetryAfter(string $address): int
+{
+    $now = time();
+    $expires = $now + 600;
+    $key = hash('sha256', $address);
+    query('DELETE FROM login_attempts WHERE expires_at <= ?', [$now]);
+    db()->beginTransaction();
+    try {
+        query(
+            'INSERT INTO login_attempts (address_hash, attempts, expires_at) VALUES (?, 1, ?)
+             ON DUPLICATE KEY UPDATE attempts = IF(expires_at <= ?, 1, LEAST(attempts + 1, 31)),
+                 expires_at = IF(expires_at <= ?, ?, expires_at)',
+            [$key, $expires, $now, $now, $expires]
+        );
+        $limit = query('SELECT attempts, expires_at FROM login_attempts WHERE address_hash = ?', [$key])->fetch();
+        db()->commit();
+    } catch (Throwable $exception) {
+        if (db()->inTransaction()) {
+            db()->rollBack();
+        }
+        throw $exception;
+    }
+    return $limit['attempts'] > 30 ? max(1, $limit['expires_at'] - time()) : 0;
+}
+
 function e(string|int|float|null $value): string
 {
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

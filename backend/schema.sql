@@ -18,6 +18,13 @@ CREATE TABLE IF NOT EXISTS destinations (
     image_url VARCHAR(500) NOT NULL
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS login_attempts (
+    address_hash CHAR(64) PRIMARY KEY,
+    attempts TINYINT UNSIGNED NOT NULL,
+    expires_at INT UNSIGNED NOT NULL,
+    INDEX (expires_at)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS tour_packages (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     destination_id INT UNSIGNED NOT NULL,
@@ -85,3 +92,45 @@ WHERE title IN ('Himalayan Escape','A Slow Weekend in Goa','The Jaipur Heritage 
 
 INSERT IGNORE INTO surprise_destinations (destination_id)
 SELECT id FROM destinations WHERE name IN ('Manali','Goa','Jaipur','Munnar');
+
+-- Original demo itineraries inspired by India's Ministry of Tourism destination guides.
+-- Prices and inclusions are sample data for the local booking workflow.
+START TRANSACTION;
+
+INSERT IGNORE INTO destinations (name,region,latitude,longitude,image_url) VALUES
+('Udaipur','Rajasthan',24.58545,73.71248,''),
+('Jaisalmer','Rajasthan',26.91575,70.90834,''),
+('Jodhpur','Rajasthan',26.23895,73.02431,''),
+('Rishikesh','Uttarakhand',30.08693,78.26761,''),
+('Varanasi','Uttar Pradesh',25.31764,82.97391,''),
+('Hampi','Karnataka',15.33500,76.46000,''),
+('Mysuru','Karnataka',12.29581,76.63938,''),
+('Darjeeling','West Bengal',27.04162,88.26632,''),
+('Shillong','Meghalaya',25.57877,91.89325,''),
+('Puducherry','Puducherry',11.94159,79.80831,''),
+('Amritsar','Punjab',31.63400,74.87226,''),
+('Srinagar','Jammu and Kashmir',34.08367,74.79728,'');
+
+INSERT IGNORE INTO tour_packages (destination_id,title,description,trip_type,price,days)
+SELECT id,'Udaipur Lakes and Courtyards','Walk the old city lanes and explore the City Palace and Lake Pichola. Leave an evening free for a lakeside stroll.','Culture',9600,3 FROM destinations WHERE name='Udaipur'
+UNION ALL SELECT id,'Jaisalmer Fort and Desert Evening','Explore the sandstone lanes of Jaisalmer Fort and end the day near the Thar dunes. Bring an extra layer for the evening.','Adventure',13400,4 FROM destinations WHERE name='Jaisalmer'
+UNION ALL SELECT id,'Jodhpur Fort and Blue Lanes','Visit Mehrangarh Fort and explore the old city markets on foot. Wear shoes with good grip for the sloping lanes.','Culture',9200,3 FROM destinations WHERE name='Jodhpur'
+UNION ALL SELECT id,'Rishikesh River and Forest Walks','Spend time by the Ganges, visit the old ashram grounds, and explore nearby trails. Pack shoes suited to uneven surfaces.','Adventure',9900,3 FROM destinations WHERE name='Rishikesh'
+UNION ALL SELECT id,'Varanasi Ghats and Old City','Explore the riverfront ghats and old-city lanes, with time to visit Sarnath. Start early for a quieter walk.','Culture',10900,3 FROM destinations WHERE name='Varanasi'
+UNION ALL SELECT id,'Hampi Ruins and Riverside','Explore temple complexes and the rocky landscape around the Tungabhadra. Carry water and sun protection for exposed stretches.','Culture',11900,4 FROM destinations WHERE name='Hampi'
+UNION ALL SELECT id,'Mysuru Palace and Markets','Spend a weekend around Mysuru Palace, Devaraja Market, and garden walks. Leave time to explore the market at your own pace.','Culture',8400,3 FROM destinations WHERE name='Mysuru'
+UNION ALL SELECT id,'Darjeeling Tea Hills','Visit tea-growing hills and lookout points around Darjeeling. Pack a warm layer for early mornings.','Nature',14900,4 FROM destinations WHERE name='Darjeeling'
+UNION ALL SELECT id,'Shillong Hills and Waterfalls','Explore parks, waterfalls, and the viewpoints near Shillong. Pack a rain layer for outdoor stops.','Nature',15900,5 FROM destinations WHERE name='Shillong'
+UNION ALL SELECT id,'Puducherry Promenade and Coast','Walk the old quarter and make time for the seafront and a beach afternoon. Choose early morning for longer coastal walks.','Beach',8900,3 FROM destinations WHERE name='Puducherry'
+UNION ALL SELECT id,'Amritsar Heritage Weekend','Visit the Golden Temple area and explore the city markets. Carry a head covering for the temple visit.','Culture',7900,2 FROM destinations WHERE name='Amritsar'
+UNION ALL SELECT id,'Srinagar Lake and Garden Escape','Explore the lakeside and Mughal gardens, with an optional day outside the city. Leave room for weather-related changes.','Nature',16900,4 FROM destinations WHERE name='Srinagar';
+
+INSERT IGNORE INTO services (package_id,name)
+SELECT p.id, included.name FROM tour_packages p
+CROSS JOIN (SELECT 'Accommodation' AS name UNION ALL SELECT 'Daily breakfast' UNION ALL SELECT 'Guided sightseeing') AS included
+WHERE p.title IN ('Udaipur Lakes and Courtyards','Jaisalmer Fort and Desert Evening','Jodhpur Fort and Blue Lanes',
+    'Rishikesh River and Forest Walks','Varanasi Ghats and Old City','Hampi Ruins and Riverside',
+    'Mysuru Palace and Markets','Darjeeling Tea Hills','Shillong Hills and Waterfalls',
+    'Puducherry Promenade and Coast','Amritsar Heritage Weekend','Srinagar Lake and Garden Escape');
+
+COMMIT;

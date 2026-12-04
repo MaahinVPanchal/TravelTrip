@@ -12,7 +12,7 @@ export function TypeOptions({ types, any = false }) {
 function TripCard({ trip }) {
     return <article className="trip-card h-100">
         <div className="trip-photo">
-            <img src={trip.image_url} alt="" loading="lazy" width="600" height="400" />
+            {trip.image_url && <img src={trip.image_url} alt="" loading="lazy" width="600" height="400" />}
             <span className="trip-type">{trip.trip_type}</span>
         </div>
         <div className="p-4">
@@ -82,7 +82,7 @@ export function Trip({ data, ActionForm }) {
     return <section className="container section-space">
         <div className="row g-4">
             <div className="col-lg-8">
-                <img className="detail-image mb-4" src={trip.image_url} alt="" />
+                {trip.image_url && <img className="detail-image mb-4" src={trip.image_url} alt="" />}
                 <p className="meta mb-2">{trip.destination}, {trip.region} · {trip.days} days · {trip.trip_type}</p>
                 <h1>{trip.title}</h1>
                 <p className="lead" style={{ whiteSpace: 'pre-line' }}>{trip.description}</p>
