@@ -9,6 +9,15 @@ CREATE TABLE IF NOT EXISTS users (
     role ENUM('customer','admin') NOT NULL DEFAULT 'customer'
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS customer_profiles (
+    user_id INT UNSIGNED PRIMARY KEY,
+    phone VARCHAR(40) NOT NULL DEFAULT '',
+    address VARCHAR(500) NOT NULL DEFAULT '',
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    session_version INT UNSIGNED NOT NULL DEFAULT 0,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS destinations (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL UNIQUE,
@@ -52,12 +61,33 @@ CREATE TABLE IF NOT EXISTS bookings (
     departure DATE NOT NULL,
     travelers TINYINT UNSIGNED NOT NULL,
     total INT UNSIGNED NOT NULL,
-    status ENUM('pending','confirmed','declined') NOT NULL DEFAULT 'pending',
+    status ENUM('pending','confirmed','declined','cancelled') NOT NULL DEFAULT 'pending',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     request_token CHAR(64) NOT NULL UNIQUE,
     FOREIGN KEY (user_id) REFERENCES users(id),
     FOREIGN KEY (package_id) REFERENCES tour_packages(id)
 ) ENGINE=InnoDB;
+
+ALTER TABLE bookings MODIFY status ENUM('pending','confirmed','declined','cancelled') NOT NULL DEFAULT 'pending';
+
+CREATE TABLE IF NOT EXISTS booking_events (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    booking_id INT UNSIGNED NOT NULL,
+    actor_id INT UNSIGNED NULL,
+    action ENUM('recorded','requested','updated','confirmed','declined','cancelled') NOT NULL,
+    status ENUM('pending','confirmed','declined','cancelled') NOT NULL,
+    departure DATE NOT NULL,
+    travelers TINYINT UNSIGNED NOT NULL,
+    total INT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX (booking_id, id),
+    FOREIGN KEY (booking_id) REFERENCES bookings(id),
+    FOREIGN KEY (actor_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+INSERT INTO booking_events (booking_id, action, status, departure, travelers, total)
+SELECT b.id, 'recorded', b.status, b.departure, b.travelers, b.total FROM bookings b
+WHERE NOT EXISTS (SELECT 1 FROM booking_events e WHERE e.booking_id = b.id);
 
 CREATE TABLE IF NOT EXISTS packing_checklists (
     user_id INT UNSIGNED NOT NULL,

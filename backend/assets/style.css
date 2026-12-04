@@ -66,5 +66,6 @@ h2 { letter-spacing: -.025em; }
 .status-pending { color: #694700; background: #fff0c7; }
 .status-confirmed { color: #184d39; background: #d9efe0; }
 .status-declined { color: #77293c; background: #f8dce0; }
+.status-cancelled { color: #47505a; background: #e8ebee; }
 .forecast { display: grid; grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); gap: .5rem; margin-bottom: .75rem; }
 .forecast div { display: grid; gap: .2rem; background: var(--cream); border-radius: .5rem; padding: .65rem; }

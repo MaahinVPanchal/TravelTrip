@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/app.php';
+require __DIR__ . '/operations.php';
 ini_set('session.use_strict_mode', '1');
 session_set_cookie_params([
     'httponly' => true,
@@ -30,9 +31,21 @@ unset($_SESSION['flash']);
 $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
 
 try {
-    $user = isset($_SESSION['user_id'])
-        ? query('SELECT id, name, email, role FROM users WHERE id = ?', [$_SESSION['user_id']])->fetch() ?: null
-        : null;
+    $user = null;
+    if (isset($_SESSION['user_id'])) {
+        $user = query(
+            'SELECT u.id, u.name, u.email, u.role, COALESCE(c.session_version, 0) AS session_version
+             FROM users u LEFT JOIN customer_profiles c ON c.user_id = u.id
+             WHERE u.id = ? AND COALESCE(c.active, 1) = 1',
+            [$_SESSION['user_id']]
+        )->fetch();
+        if (!$user || (int) $user['session_version'] !== ($_SESSION['session_version'] ?? 0)) {
+            $_SESSION = ['flash' => 'Please sign in again.'];
+            session_regenerate_id(true);
+            redirect('login');
+        }
+        unset($user['session_version']);
+    }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!hash_equals($_SESSION['csrf'], field($_POST, 'csrf'))) {
@@ -80,14 +93,20 @@ try {
                             $error = $message;
                             break;
                         }
-                        $account = query('SELECT id, role, password_hash FROM users WHERE email = ?', [$email])->fetch();
+                        $account = query(
+                            'SELECT u.id, u.role, u.password_hash, COALESCE(c.session_version, 0) AS session_version
+                             FROM users u LEFT JOIN customer_profiles c ON c.user_id = u.id
+                             WHERE u.email = ? AND COALESCE(c.active, 1) = 1',
+                            [$email]
+                        )->fetch();
                         if (!$account || strlen($password) > 72 || str_contains($password, "\0")
                             || !password_verify($password, $account['password_hash'])) {
                             throw new DomainException('Check your email and password and try again.');
                         }
                     }
                     session_regenerate_id(true);
-                    $_SESSION = ['user_id' => $account['id'], 'last_activity' => $now];
+                    $_SESSION = ['user_id' => $account['id'], 'last_activity' => $now,
+                        'session_version' => (int) ($account['session_version'] ?? 0)];
                     $returnPage = field($_GET, 'return') === 'packing' ? 'packing' : 'package';
                     redirect($account['role'] === 'admin' ? 'admin' : ($id > 0 ? $returnPage : 'home'),
                         $id > 0 ? ['id' => $id] : []);
@@ -97,47 +116,47 @@ try {
                     session_regenerate_id(true);
                     redirect();
 
-                case 'customer-name':
+                case 'customer-save':
+                    requireUser($user, true);
+                    if ($page !== 'customer' || $id < 0) {
+                        throw new DomainException('Open the customer form to save a record.');
+                    }
+                    $customerId = saveCustomer($id, $_POST);
+                    $_SESSION['flash'] = $id ? 'Customer saved.' : 'Customer account created.';
+                    redirect('customer', ['id' => $customerId]);
+
+                case 'customer-retire':
+                case 'customer-restore':
                     requireUser($user, true);
                     if ($page !== 'customer' || $id < 1) {
-                        throw new DomainException('Select a customer to edit.');
+                        throw new DomainException('Open a customer account to change its status.');
                     }
-                    $name = field($_POST, 'name');
-                    if ($name === '' || mb_strlen($name) > 100) {
-                        throw new DomainException('Enter a customer name of 1 to 100 characters.');
-                    }
-                    $updated = query("UPDATE users SET name = ? WHERE id = ? AND role = 'customer'", [$name, $id]);
-                    if (!$updated->rowCount() && !query(
-                        "SELECT id FROM users WHERE id = ? AND role = 'customer'", [$id]
-                    )->fetch()) {
-                        redirect('customer', ['id' => $id]);
-                    }
-                    $_SESSION['flash'] = 'Customer name saved.';
+                    $active = field($_POST, 'action') === 'customer-restore';
+                    setCustomerActive($id, $active);
+                    $_SESSION['flash'] = $active ? 'Customer account restored.' : 'Customer account retired.';
                     redirect('customer', ['id' => $id]);
 
                 case 'book':
                     requireUser($user);
-                    $travelers = integer($_POST, 'travelers', 1, 20);
-                    $departure = field($_POST, 'departure');
-                    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $departure);
-                    if (!$date || $date->format('Y-m-d') !== $departure || $date <= new DateTimeImmutable('today')
-                        || $date > new DateTimeImmutable('+2 years today')) {
-                        throw new DomainException('Choose a departure between tomorrow and two years from today.');
-                    }
+                    [$departure, $travelers] = readBookingDetails($_POST);
                     $token = field($_POST, 'request_token');
                     if (!preg_match('/\A[a-f0-9]{64}\z/', $token)) {
                         throw new DomainException('Reload the package page before submitting.');
                     }
-                    $saved = query(
-                        'INSERT INTO bookings (user_id, package_id, departure, travelers, total, request_token)
-                         SELECT ?, id, ?, ?, price * ?, ? FROM tour_packages WHERE id = ? AND active = 1
-                         ON DUPLICATE KEY UPDATE request_token = bookings.request_token',
-                        [$user['id'], $departure, $travelers, $travelers, hash('sha256', $user['id'] . ':' . $token), $id]
-                    );
-                    if (!$saved->rowCount() && !query('SELECT id FROM bookings WHERE request_token = ?',
-                        [hash('sha256', $user['id'] . ':' . $token)])->fetch()) {
-                        throw new DomainException('This package is currently unavailable.');
-                    }
+                    transaction(static function () use ($user, $departure, $travelers, $token, $id): void {
+                        $requestKey = hash('sha256', $user['id'] . ':' . $token);
+                        $saved = query(
+                            'INSERT INTO bookings (user_id, package_id, departure, travelers, total, request_token)
+                             SELECT ?, id, ?, ?, price * ?, ? FROM tour_packages WHERE id = ? AND active = 1
+                             ON DUPLICATE KEY UPDATE request_token = bookings.request_token',
+                            [$user['id'], $departure, $travelers, $travelers, $requestKey, $id]
+                        );
+                        if ($saved->rowCount()) {
+                            recordBookingEvent((int) db()->lastInsertId(), (int) $user['id'], 'requested');
+                        } elseif (!query('SELECT id FROM bookings WHERE request_token = ?', [$requestKey])->fetch()) {
+                            throw new DomainException('This package is currently unavailable.');
+                        }
+                    });
                     $_SESSION['flash'] = 'Booking request submitted. You can track its status here.';
                     redirect('trips');
 
@@ -176,11 +195,20 @@ try {
                         throw new DomainException('Choose a valid booking decision.');
                     }
                     $booking = integer($_POST, 'booking', 1, PHP_INT_MAX);
-                    $updated = query("UPDATE bookings SET status = ? WHERE id = ? AND status = 'pending'
-                        AND departure > ?", [$status, $booking, date('Y-m-d')]);
-                    $_SESSION['flash'] = $updated->rowCount() ? 'Booking ' . $status . '.'
-                        : 'This request has already been decided or its departure has passed.';
-                    redirect('admin');
+                    changeBooking($booking, $user, $status, $_POST);
+                    $_SESSION['flash'] = 'Booking ' . $status . '.';
+                    redirect($page === 'booking' ? 'booking' : 'admin', $page === 'booking' ? ['id' => $booking] : []);
+
+                case 'booking-update':
+                case 'booking-cancel':
+                    requireUser($user);
+                    if ($page !== 'booking' || $id < 1) {
+                        throw new DomainException('Open a booking to make changes.');
+                    }
+                    $action = field($_POST, 'action') === 'booking-update' ? 'updated' : 'cancelled';
+                    changeBooking($id, $user, $action, $_POST);
+                    $_SESSION['flash'] = 'Booking ' . $action . '.';
+                    redirect('booking', ['id' => $id]);
 
                 case 'package':
                     requireUser($user, true);
@@ -269,19 +297,71 @@ try {
 
         case 'trips':
         case 'admin':
-            requireUser($user, $page === 'admin');
-            $sql = 'SELECT b.*, p.title, u.name, u.email FROM bookings b
-                JOIN tour_packages p ON p.id = b.package_id JOIN users u ON u.id = b.user_id';
-            $bookings = $page === 'admin' ? query($sql . ' ORDER BY b.id DESC')->fetchAll()
-                : query($sql . ' WHERE b.user_id = ? ORDER BY b.id DESC', [$user['id']])->fetchAll();
-            if ($page === 'admin') {
+            $admin = $page === 'admin';
+            requireUser($user, $admin);
+            $bookingStatus = field($_GET, 'status');
+            $bookingStatus = in_array($bookingStatus, BOOKING_STATUSES, true) ? $bookingStatus : '';
+            $conditions = $admin ? [] : ['b.user_id = ?'];
+            $parameters = $admin ? [] : [$user['id']];
+            if ($bookingStatus !== '') {
+                $conditions[] = 'b.status = ?';
+                $parameters[] = $bookingStatus;
+            }
+            $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
+            $bookings = array_map(static function (array $booking) use ($admin): array {
+                unset($booking['user_id']);
+                if (!$admin) {
+                    unset($booking['name'], $booking['email']);
+                }
+                return $booking + bookingOptions($booking, $admin);
+            }, query(BOOKING_SELECT . $where . ' ORDER BY b.id DESC', $parameters)->fetchAll());
+            if ($admin) {
                 $packages = query(PACKAGE_SELECT . ' ORDER BY p.id')->fetchAll();
+            }
+            break;
+
+        case 'booking':
+            requireUser($user);
+            $admin = $user['role'] === 'admin';
+            $booking = query(BOOKING_SELECT . ' WHERE b.id = ?', [$id])->fetch();
+            if (!$booking || (!$admin && (int) $booking['user_id'] !== (int) $user['id'])) {
+                $page = 'missing';
+                http_response_code(404);
+                break;
+            }
+            unset($booking['user_id']);
+            if (!$admin) {
+                unset($booking['name'], $booking['email']);
+            }
+            $booking += bookingOptions($booking, $admin);
+            $history = query(
+                'SELECT e.id, e.action, e.status, e.departure, e.travelers, e.total, e.created_at, u.role AS actor_role
+                 FROM booking_events e LEFT JOIN users u ON u.id = e.actor_id
+                 WHERE e.booking_id = ? ORDER BY e.id DESC', [$id]
+            )->fetchAll();
+            break;
+
+        case 'reports':
+            requireUser($user, true);
+            $from = field($_GET, 'from');
+            $to = field($_GET, 'to');
+            $report = null;
+            try {
+                $report = transaction(static fn(): array => bookingReport($from, $to));
+            } catch (DomainException $exception) {
+                $error = $exception->getMessage();
+                http_response_code(422);
             }
             break;
 
         case 'customer':
             requireUser($user, true);
-            $customer = query("SELECT id, name, email FROM users WHERE id = ? AND role = 'customer'", [$id])->fetch();
+            $customer = $id > 0 ? query(
+                "SELECT u.id, u.name, u.email, COALESCE(c.phone, '') AS phone,
+                 COALESCE(c.address, '') AS address, COALESCE(c.active, 1) AS active
+                 FROM users u LEFT JOIN customer_profiles c ON c.user_id = u.id
+                 WHERE u.id = ? AND u.role = 'customer'", [$id]
+            )->fetch() : ['id' => 0, 'name' => '', 'email' => '', 'phone' => '', 'address' => '', 'active' => 1];
             if (!$customer) {
                 $page = 'missing';
                 http_response_code(404);
@@ -294,9 +374,10 @@ try {
             $after = max(0, (int) field($_GET, 'after'));
             $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
             $customers = query(
-                "SELECT id, name, email FROM users WHERE role = 'customer' AND id > ?
-                 AND (name LIKE ? ESCAPE '!' OR email LIKE ? ESCAPE '!')
-                 ORDER BY id LIMIT 51",
+                "SELECT u.id, u.name, u.email, COALESCE(c.active, 1) AS active
+                 FROM users u LEFT JOIN customer_profiles c ON c.user_id = u.id WHERE u.role = 'customer' AND u.id > ?
+                 AND (u.name LIKE ? ESCAPE '!' OR u.email LIKE ? ESCAPE '!')
+                 ORDER BY u.id LIMIT 51",
                 [$after, $pattern, $pattern]
             )->fetchAll();
             $nextCustomer = count($customers) > 50 ? (int) $customers[49]['id'] : null;
@@ -347,18 +428,11 @@ if (defined('TRAVELTRIP_JSON')) {
             'maxDeparture' => date('Y-m-d', strtotime('+2 years')),
         ],
         'packing' => ['package' => $package, 'items' => $items, 'checked' => $checked],
-        'trips' => ['bookings' => array_map(static fn(array $booking): array =>
-            array_intersect_key($booking, array_flip(['id', 'title', 'departure', 'travelers', 'total', 'status'])), $bookings)],
-        'admin' => [
-            'packages' => $packages,
-            'bookings' => array_map(static function (array $booking): array {
-                $result = array_intersect_key($booking, array_flip([
-                    'id', 'title', 'departure', 'travelers', 'total', 'status', 'name', 'email',
-                ]));
-                $result['canDecide'] = $booking['status'] === 'pending' && $booking['departure'] > date('Y-m-d');
-                return $result;
-            }, $bookings),
-        ],
+        'trips', 'admin' => ['bookings' => $bookings, 'bookingStatus' => $bookingStatus, 'bookingStatuses' => BOOKING_STATUSES]
+            + ($page === 'admin' ? ['packages' => $packages] : []),
+        'booking' => ['booking' => $booking, 'history' => $history, 'minDeparture' => date('Y-m-d', strtotime('tomorrow')),
+            'maxDeparture' => date('Y-m-d', strtotime('+2 years'))],
+        'reports' => ['report' => $report, 'from' => $from, 'to' => $to],
         'customer' => ['customer' => $customer],
         'customers' => ['customers' => $customers, 'search' => $search, 'after' => $after, 'nextCustomer' => $nextCustomer],
         'edit' => ['package' => $package, 'destinations' => $destinations],

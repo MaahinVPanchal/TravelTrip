@@ -35,9 +35,21 @@ export function Bookings({ data, ActionForm }) {
     return <section className="container section-space">
         <h1>{admin ? 'Admin dashboard' : 'My bookings'}</h1>
         {admin && <>
-            <a className="btn btn-outline-dark mt-3" href={pageUrl('customers')}>Customers</a>
+            <div className="d-flex gap-2 mt-3">
+                <a className="btn btn-outline-dark" href={pageUrl('customers')}>Customers</a>
+                <a className="btn btn-outline-dark" href={pageUrl('reports')}>Reports</a>
+            </div>
             <h2 className="h4 mt-4">Booking requests</h2>
         </>}
+        <form method="get" className="d-flex gap-2 flex-wrap align-items-center mt-3">
+            <input type="hidden" name="page" value={data.page} />
+            <label htmlFor="booking-status">Status</label>
+            <select className="form-select w-auto text-capitalize" id="booking-status" name="status" defaultValue={data.bookingStatus}>
+                <option value="">All statuses</option>
+                {data.bookingStatuses.map(status => <option key={status} value={status}>{status}</option>)}
+            </select>
+            <button className="btn btn-outline-dark">Filter</button>
+        </form>
         {data.bookings.length ? <div className="surface table-responsive mt-3">
             <table className="table align-middle mb-0">
                 <thead><tr>
@@ -47,7 +59,8 @@ export function Bookings({ data, ActionForm }) {
                     {admin && <th scope="col">Decision</th>}
                 </tr></thead>
                 <tbody>{data.bookings.map(booking => <tr key={booking.id}>
-                    <td>{booking.title} <small className="text-secondary">#{booking.id}</small></td>
+                    <td><a href={pageUrl('booking', { id: booking.id })}>{booking.title}</a>{' '}
+                        <small className="text-secondary">#{booking.id}</small></td>
                     {admin && <td>{booking.name}<br /><small>{booking.email}</small></td>}
                     <td>{booking.departure}</td><td>{booking.travelers}</td><td>{money(booking.total)}</td>
                     <td><span className={'text-capitalize booking-status status-' + booking.status}>{booking.status}</span></td>
@@ -60,7 +73,9 @@ export function Bookings({ data, ActionForm }) {
                     </td>}
                 </tr>)}</tbody>
             </table>
-        </div> : <p className="surface p-4 mt-3">There are no booking requests yet.</p>}
+        </div> : <p className="surface p-4 mt-3">
+            {data.bookingStatus ? 'No bookings match this status.' : 'There are no booking requests yet.'}
+        </p>}
         {admin && <>
             <div className="d-flex justify-content-between align-items-center gap-3 mt-5 mb-3">
                 <h2 className="h4 m-0">Tour packages</h2>
@@ -79,7 +94,9 @@ export function Bookings({ data, ActionForm }) {
 export function Customers({ data }) {
     return <section className="container section-space">
         <a href={pageUrl('admin')}>Back to admin dashboard</a>
-        <h1 className="mt-3">Customers</h1>
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
+            <h1>Customers</h1><a className="btn btn-primary" href={pageUrl('customer')}>Add customer</a>
+        </div>
         <form method="get" action={pageUrl('customers')} className="mb-4">
             <input type="hidden" name="page" value="customers" />
             <label htmlFor="customer-search" className="form-label">Search by name or email</label>
@@ -92,9 +109,10 @@ export function Customers({ data }) {
         </form>
         {data.customers.length ? <div className="surface table-responsive">
             <table className="table align-middle mb-0">
-                <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Action</th></tr></thead>
+                <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
                 <tbody>{data.customers.map(customer => <tr key={customer.id}>
                     <td>{customer.name}</td><td>{customer.email}</td>
+                    <td>{Number(customer.active) ? 'Active' : 'Retired'}</td>
                     <td><a href={pageUrl('customer', { id: customer.id })}>Edit</a></td>
                 </tr>)}</tbody>
             </table>
@@ -109,16 +127,47 @@ export function Customers({ data }) {
 
 export function EditCustomer({ data, ActionForm }) {
     const { customer } = data;
+    const existing = Boolean(Number(customer.id));
+    const active = Boolean(Number(customer.active));
     return <section className="container section-space narrow">
         <a href={pageUrl('customers')}>Back to customers</a>
-        <h1 className="mt-3">Edit customer</h1>
-        <ActionForm action="customer-name" className="surface p-4">
-            <p>{customer.email}</p>
-            <label htmlFor="customer-name" className="form-label">Customer name</label>
+        <h1 className="mt-3">{existing ? 'Edit customer' : 'Add customer'}</h1>
+        <ActionForm action="customer-save" className="surface p-4">
+            <label htmlFor="customer-name" className="form-label">Name</label>
             <input className="form-control mb-3" id="customer-name" name="name" defaultValue={customer.name}
-                required maxLength={100} />
-            <button className="btn btn-primary">Save name</button>
+                autoComplete="name" required maxLength={100} />
+            <label htmlFor="customer-email" className="form-label">Sign-in email</label>
+            <input className="form-control mb-3" id="customer-email" name="email" type="email"
+                defaultValue={customer.email} required maxLength={254} />
+            {existing && <div className="form-check mb-3">
+                <input className="form-check-input" type="checkbox" id="customer-email-confirmed" name="email_confirmed" value="1" />
+                <label className="form-check-label" htmlFor="customer-email-confirmed">I confirmed the new email with the customer</label>
+            </div>}
+            <label htmlFor="customer-phone" className="form-label">Phone</label>
+            <input className="form-control mb-3" id="customer-phone" name="phone" type="tel"
+                defaultValue={customer.phone} maxLength={40} />
+            <label htmlFor="customer-address" className="form-label">Address</label>
+            <textarea className="form-control mb-3" id="customer-address" name="address"
+                defaultValue={customer.address} maxLength={500} rows="2" />
+            {!existing && <>
+                <label htmlFor="customer-password" className="form-label">Initial password</label>
+                <input className="form-control mb-3" id="customer-password" name="password" type="password"
+                    autoComplete="new-password" minLength={10} maxLength={72} required />
+            </>}
+            <button className="btn btn-primary">{existing ? 'Save changes' : 'Create customer'}</button>
         </ActionForm>
+        {existing && <div className="surface p-4 mt-3">
+            {active ? <details>
+                <summary>Retire account</summary>
+                <p className="mt-2">The customer loses sign-in access. Their booking records stay in the system.</p>
+                <ActionForm action="customer-retire">
+                    <button className="btn btn-outline-danger">Confirm retirement</button>
+                </ActionForm>
+            </details> : <ActionForm action="customer-restore">
+                <p>This account is retired.</p>
+                <button className="btn btn-outline-dark">Restore sign-in access</button>
+            </ActionForm>}
+        </div>}
     </section>;
 }
 

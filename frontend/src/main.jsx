@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { pageUrl, request } from './api';
 import { Explore, Packing, Trip } from './Explore';
 import { Bookings, Customers, EditCustomer, EditTrip, SignIn } from './Account';
+import { BookingDetails, Reports } from './Operations';
 import './style.css';
 
 const params = new URLSearchParams(window.location.search);
@@ -45,7 +46,7 @@ function ActionForm({ action, children, ...attributes }) {
 const screens = {
     home: Explore, surprise: Explore, package: Trip, packing: Packing,
     login: SignIn, register: SignIn, trips: Bookings, admin: Bookings,
-    customers: Customers, customer: EditCustomer, edit: EditTrip,
+    customers: Customers, customer: EditCustomer, edit: EditTrip, booking: BookingDetails, reports: Reports,
 };
 
 function App() {

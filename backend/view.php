@@ -41,7 +41,8 @@ $titles = [
     'home' => 'Explore trips', 'surprise' => 'Surprise Destination',
     'package' => $package['title'] ?? 'Package', 'packing' => 'Packing checklist',
     'login' => 'Sign in', 'register' => 'Create an account', 'trips' => 'My bookings',
-    'admin' => 'Admin dashboard', 'customers' => 'Customers', 'customer' => 'Edit customer',
+    'admin' => 'Admin dashboard', 'customers' => 'Customers', 'customer' => $id ? 'Edit customer' : 'Add customer',
+    'booking' => 'Booking details', 'reports' => 'Reports',
     'edit' => $id ? 'Edit package' : 'Add package',
     'missing' => 'Page unavailable', 'database' => 'Database setup',
 ];
@@ -252,9 +253,23 @@ $titles = [
         <section class="container section-space">
             <h1><?= e($titles[$page]) ?></h1>
             <?php if ($page === 'admin'): ?>
-                <a class="btn btn-outline-dark mt-3" href="<?= e(url('customers')) ?>">Customers</a>
+                <div class="d-flex gap-2 mt-3">
+                    <a class="btn btn-outline-dark" href="<?= e(url('customers')) ?>">Customers</a>
+                    <a class="btn btn-outline-dark" href="<?= e(url('reports')) ?>">Reports</a>
+                </div>
                 <h2 class="h4 mt-4">Booking requests</h2>
             <?php endif; ?>
+            <form method="get" class="d-flex gap-2 flex-wrap align-items-center mt-3">
+                <input type="hidden" name="page" value="<?= e($page) ?>">
+                <label for="booking-status">Status</label>
+                <select class="form-select w-auto" id="booking-status" name="status">
+                    <option value="">All statuses</option>
+                    <?php foreach (BOOKING_STATUSES as $status): ?>
+                        <option value="<?= e($status) ?>" <?= $bookingStatus === $status ? 'selected' : '' ?>><?= e(ucfirst($status)) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <button class="btn btn-outline-dark">Filter</button>
+            </form>
             <?php if ($bookings): ?>
                 <div class="surface table-responsive mt-3">
                     <table class="table align-middle mb-0">
@@ -264,14 +279,15 @@ $titles = [
                         <tbody>
                         <?php foreach ($bookings as $booking): ?>
                             <tr>
-                                <td><?= e($booking['title']) ?> <small class="text-secondary">#<?= e($booking['id']) ?></small></td>
+                                <td><a href="<?= e(url('booking', ['id' => $booking['id']])) ?>"><?= e($booking['title']) ?></a>
+                                    <small class="text-secondary">#<?= e($booking['id']) ?></small></td>
                                 <?php if ($page === 'admin'): ?><td><?= e($booking['name']) ?><br><small><?= e($booking['email']) ?></small></td><?php endif; ?>
                                 <td><?= e($booking['departure']) ?></td><td><?= e($booking['travelers']) ?></td>
                                 <td><?= money($booking['total']) ?></td>
                                 <td><span class="booking-status status-<?= e($booking['status']) ?>"><?= e(ucfirst($booking['status'])) ?></span></td>
                                 <?php if ($page === 'admin'): ?>
                                     <td>
-                                        <?php if ($booking['status'] === 'pending' && $booking['departure'] > date('Y-m-d')): ?>
+                                        <?php if ($booking['canDecide']): ?>
                                             <form method="post" class="d-flex gap-2">
                                                 <?php formFields('status'); ?>
                                                 <input type="hidden" name="booking" value="<?= e($booking['id']) ?>">
@@ -289,7 +305,7 @@ $titles = [
                     </table>
                 </div>
             <?php else: ?>
-                <p class="surface p-4 mt-3">There are no booking requests yet.</p>
+                <p class="surface p-4 mt-3"><?= $bookingStatus ? 'No bookings match this status.' : 'There are no booking requests yet.' ?></p>
             <?php endif; ?>
             <?php if ($page === 'admin'): ?>
                 <div class="d-flex justify-content-between align-items-center gap-3 mt-5 mb-3">
@@ -306,10 +322,120 @@ $titles = [
                 </ul>
             <?php endif; ?>
         </section>
+    <?php elseif ($page === 'booking'): ?>
+        <section class="container section-space">
+            <a href="<?= e(url($admin ? 'admin' : 'trips')) ?>">Back to <?= $admin ? 'admin dashboard' : 'my bookings' ?></a>
+            <h1 class="mt-3"><?= e($booking['title']) ?></h1>
+            <p class="text-secondary">Booking #<?= e($booking['id']) ?> · <?= e(ucfirst($booking['status'])) ?></p>
+            <?php if ($admin): ?><p>Customer: <?= e($booking['name']) ?> (<?= e($booking['email']) ?>)</p><?php endif; ?>
+            <p>Departure <?= e($booking['departure']) ?> · Travelers <?= e($booking['travelers']) ?> · <?= money($booking['total']) ?></p>
+            <?php if ($booking['canEdit']): ?>
+                <form method="post" class="surface p-4 mb-3">
+                    <?php formFields('booking-update'); ?>
+                    <h2 class="h4">Change booking request</h2>
+                    <div class="row g-3 mb-3">
+                        <div class="col-sm">
+                            <label class="form-label" for="booking-departure">Departure</label>
+                            <input type="date" class="form-control" id="booking-departure" name="departure"
+                                min="<?= e(date('Y-m-d', strtotime('tomorrow'))) ?>" max="<?= e(date('Y-m-d', strtotime('+2 years'))) ?>"
+                                value="<?= e($booking['departure']) ?>" required>
+                        </div>
+                        <div class="col-sm">
+                            <label class="form-label" for="booking-travelers">Travelers</label>
+                            <input type="number" class="form-control" id="booking-travelers" name="travelers" min="1" max="20"
+                                value="<?= e($booking['travelers']) ?>" required>
+                        </div>
+                    </div>
+                    <button class="btn btn-primary">Save changes</button>
+                </form>
+            <?php endif; ?>
+            <div class="d-flex gap-2 flex-wrap">
+                <?php if ($booking['canDecide']): ?>
+                    <form method="post" class="d-flex gap-2">
+                        <?php formFields('status'); ?>
+                        <input type="hidden" name="booking" value="<?= e($booking['id']) ?>">
+                        <button class="btn btn-primary" name="status" value="confirmed">Confirm</button>
+                        <button class="btn btn-outline-danger" name="status" value="declined">Decline</button>
+                    </form>
+                <?php endif; ?>
+                <?php if ($booking['canCancel']): ?>
+                    <details>
+                        <summary class="btn btn-outline-danger">Cancel booking</summary>
+                        <form method="post" class="mt-2">
+                            <?php formFields('booking-cancel'); ?>
+                            <button class="btn btn-danger">Confirm cancellation</button>
+                        </form>
+                    </details>
+                <?php endif; ?>
+            </div>
+            <h2 class="h4 mt-4">Booking history</h2>
+            <div class="surface table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead><tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Status</th>
+                        <th scope="col">Departure</th><th scope="col">Travelers</th><th scope="col">Total</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($history as $event): ?>
+                        <tr>
+                            <td><?= e($event['created_at']) ?></td>
+                            <td><?= e(ucfirst($event['action'])) ?><?= $event['actor_role'] ? ' · ' . e(ucfirst($event['actor_role'])) : '' ?></td>
+                            <td><?= e(ucfirst($event['status'])) ?></td><td><?= e($event['departure']) ?></td>
+                            <td><?= e($event['travelers']) ?></td><td><?= money($event['total']) ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    <?php elseif ($page === 'reports'): ?>
+        <section class="container section-space">
+            <a href="<?= e(url('admin')) ?>">Back to admin dashboard</a>
+            <h1 class="mt-3">Reports</h1>
+            <form method="get" class="d-flex flex-wrap align-items-end gap-3 mb-4">
+                <input type="hidden" name="page" value="reports">
+                <div><label for="report-from" class="form-label">Departure from</label>
+                    <input class="form-control" type="date" id="report-from" name="from" value="<?= e($from) ?>"></div>
+                <div><label for="report-to" class="form-label">Departure through</label>
+                    <input class="form-control" type="date" id="report-to" name="to" value="<?= e($to) ?>"></div>
+                <button class="btn btn-primary">Apply dates</button>
+                <a class="btn btn-link" href="<?= e(url('reports')) ?>">Clear</a>
+            </form>
+            <?php if ($report): ?>
+                <dl class="surface p-4 row g-3 mx-0">
+                    <div class="col-sm"><dt>Bookings</dt><dd><?= e($report['summary']['bookings']) ?></dd></div>
+                    <div class="col-sm"><dt>Customers with bookings</dt><dd><?= e($report['summary']['customers']) ?></dd></div>
+                    <div class="col-sm"><dt>Confirmed booking value</dt><dd><?= money($report['summary']['confirmed_value']) ?></dd></div>
+                    <div class="col-sm"><dt>Customer accounts (all dates)</dt><dd><?= e($report['directory']['customers']) ?>
+                        (<?= e($report['directory']['retired']) ?> retired)</dd></div>
+                </dl>
+                <h2 class="h4">Booking status</h2>
+                <dl class="surface p-4 row g-3 mx-0">
+                    <?php foreach (BOOKING_STATUSES as $status): ?>
+                        <div class="col-sm"><dt><?= e(ucfirst($status)) ?></dt><dd><?= e($report['statuses'][$status]) ?></dd></div>
+                    <?php endforeach; ?>
+                </dl>
+                <h2 class="h4 mt-4">Bookings by package</h2>
+                <?php if ($report['packages']): ?>
+                    <div class="surface table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead><tr><th scope="col">Package</th><th scope="col">Bookings</th><th scope="col">Customers</th>
+                                <th scope="col">Confirmed value</th></tr></thead>
+                            <tbody>
+                            <?php foreach ($report['packages'] as $row): ?>
+                                <tr><td><?= e($row['title']) ?></td><td><?= e($row['bookings']) ?></td><td><?= e($row['customers']) ?></td>
+                                    <td><?= money($row['confirmed_value']) ?></td></tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php else: ?><p>No bookings match this date range.</p><?php endif; ?>
+            <?php endif; ?>
+        </section>
     <?php elseif ($page === 'customers'): ?>
         <section class="container section-space">
             <a href="<?= e(url('admin')) ?>">Back to admin dashboard</a>
-            <h1 class="mt-3">Customers</h1>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
+                <h1>Customers</h1><a class="btn btn-primary" href="<?= e(url('customer')) ?>">Add customer</a>
+            </div>
             <form method="get" class="mb-4">
                 <input type="hidden" name="page" value="customers">
                 <label for="customer-search" class="form-label">Search by name or email</label>
@@ -323,11 +449,12 @@ $titles = [
             <?php if ($customers): ?>
                 <div class="surface table-responsive">
                     <table class="table align-middle mb-0">
-                        <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Action</th></tr></thead>
+                        <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
                         <tbody>
                         <?php foreach ($customers as $customer): ?>
                             <tr>
                                 <td><?= e($customer['name']) ?></td><td><?= e($customer['email']) ?></td>
+                                <td><?= $customer['active'] ? 'Active' : 'Retired' ?></td>
                                 <td><a href="<?= e(url('customer', ['id' => $customer['id']])) ?>">Edit</a></td>
                             </tr>
                         <?php endforeach; ?>
@@ -349,15 +476,55 @@ $titles = [
     <?php elseif ($page === 'customer'): ?>
         <section class="container section-space narrow">
             <a href="<?= e(url('customers')) ?>">Back to customers</a>
-            <h1 class="mt-3">Edit customer</h1>
+            <h1 class="mt-3"><?= $customer['id'] ? 'Edit customer' : 'Add customer' ?></h1>
             <form method="post" class="surface p-4">
-                <?php formFields('customer-name'); ?>
-                <p><?= e($customer['email']) ?></p>
-                <label for="customer-name" class="form-label">Customer name</label>
-                <input class="form-control mb-3" id="customer-name" name="name" required maxlength="100"
-                    value="<?= e($error ? field($_POST, 'name') : $customer['name']) ?>">
-                <button class="btn btn-primary">Save name</button>
+                <?php formFields('customer-save'); ?>
+                <?php $showSubmitted = $error && field($_POST, 'action') === 'customer-save'; ?>
+                <label for="customer-name" class="form-label">Name</label>
+                <input class="form-control mb-3" id="customer-name" name="name" autocomplete="name" required maxlength="100"
+                    value="<?= e($showSubmitted ? field($_POST, 'name') : $customer['name']) ?>">
+                <label for="customer-email" class="form-label">Sign-in email</label>
+                <input class="form-control mb-3" type="email" id="customer-email" name="email" required maxlength="254"
+                    value="<?= e($showSubmitted ? field($_POST, 'email') : $customer['email']) ?>">
+                <?php if ($customer['id']): ?>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="customer-email-confirmed" name="email_confirmed"
+                            value="1" <?= $showSubmitted && field($_POST, 'email_confirmed') === '1' ? 'checked' : '' ?>>
+                        <label class="form-check-label" for="customer-email-confirmed">I confirmed the new email with the customer</label>
+                    </div>
+                <?php endif; ?>
+                <label for="customer-phone" class="form-label">Phone</label>
+                <input class="form-control mb-3" type="tel" id="customer-phone" name="phone" maxlength="40"
+                    value="<?= e($showSubmitted ? field($_POST, 'phone') : $customer['phone']) ?>">
+                <label for="customer-address" class="form-label">Address</label>
+                <textarea class="form-control mb-3" id="customer-address" name="address" maxlength="500" rows="2"><?= e($showSubmitted ? field($_POST, 'address') : $customer['address']) ?></textarea>
+                <?php if (!$customer['id']): ?>
+                    <label for="customer-password" class="form-label">Initial password</label>
+                    <input class="form-control mb-3" type="password" id="customer-password" name="password" autocomplete="new-password"
+                        minlength="10" maxlength="72" required>
+                <?php endif; ?>
+                <button class="btn btn-primary"><?= $customer['id'] ? 'Save changes' : 'Create customer' ?></button>
             </form>
+            <?php if ($customer['id']): ?>
+                <div class="surface p-4 mt-3">
+                    <?php if ($customer['active']): ?>
+                        <details>
+                            <summary>Retire account</summary>
+                            <p class="mt-2">The customer loses sign-in access. Their booking records stay in the system.</p>
+                            <form method="post">
+                                <?php formFields('customer-retire'); ?>
+                                <button class="btn btn-outline-danger">Confirm retirement</button>
+                            </form>
+                        </details>
+                    <?php else: ?>
+                        <form method="post">
+                            <?php formFields('customer-restore'); ?>
+                            <p>This account is retired.</p>
+                            <button class="btn btn-outline-dark">Restore sign-in access</button>
+                        </form>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
         </section>
     <?php elseif ($page === 'edit'): ?>
         <section class="container section-space narrow">

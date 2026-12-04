@@ -14,12 +14,12 @@ Each row is a feature that can be reviewed and committed on its own. Customer se
 | --- | --- | --- |
 | 1 | Administrator customer directory with name and email search | Implemented |
 | 2 | Administrator customer name editing | Implemented |
-| 3 | Administrator customer creation, verified contact updates, and account retirement that preserves booking history | Planned |
-| 4 | Travel agent records and booking assignments | Planned |
-| 5 | Membership plans, fees, enrollment, and expiry | Planned |
-| 6 | Booking history with status changes and agency notes | Planned |
-| 7 | Payment ledger with amounts, references, and outstanding balances | Planned |
-| 8 | Customer, booking, and payment reports with date filters | Planned |
+| 3 | Administrator customer creation, profile updates, retirement, and restoration | Implemented |
+| 4 | Travel agent records and booking assignments | Deferred |
+| 5 | Membership plans, fees, enrollment, and expiry | Deferred |
+| 6 | Booking details, status filters, pending-request edits, cancellation, and history | Implemented |
+| 7 | Test-only payment records | Deferred |
+| 8 | Customer and booking reports with departure-date filters | Implemented |
 | 9 | Departure readiness with permit and booking deadlines, packing tasks, and a weather contingency plan | Planned |
 
 The presentation also lists mobile apps, AI recommendations, supplier integrations, payment gateways, translation, and loyalty as future enhancements.
@@ -91,7 +91,7 @@ Open [the XAMPP dashboard](http://localhost/dashboard/) to check Apache. In a th
 
 ### 3. Import the database
 
-Run the import for a fresh database or after pulling this update into an existing deployment. The schema can be rerun to add the sign-in limit table and missing demo packages while preserving existing accounts, bookings, and package edits.
+Run the import for a fresh database or as part of upgrading an existing deployment. For an upgrade, import the new schema from your source checkout before pulling the new PHP code into XAMPP. If the command below still points at the previous deployment, use `source D:/octCoding/sahil/backend/schema.sql` instead. The schema adds customer profiles and booking history, allows cancelled bookings, and preserves existing account and booking IDs. Existing bookings get a starting history snapshot dated at the import.
 
 ```powershell
 & 'D:\xammp\mysql\bin\mysql.exe' --no-defaults -h 127.0.0.1 -P 3306 -u root --default-character-set=utf8mb4 -e 'source D:/xammp/htdocs/roamwell/backend/schema.sql'
@@ -125,7 +125,9 @@ Set-Location D:\xammp\htdocs\roamwell
 | [Register](http://localhost/roamwell/backend/index.php?page=register) | Create a demo customer in an InPrivate window. |
 | [Sign in](http://localhost/roamwell/backend/index.php?page=login) | Sign in with the generated administrator credentials in your regular window. The header displays the signed-in email and the Administrator or Customer role next to **Sign out**. |
 | [Admin dashboard](http://localhost/roamwell/backend/index.php?page=admin) | The dashboard opens after admin sign-in. Select **Customers**. |
-| [Customers](http://localhost/roamwell/backend/index.php?page=customers) | Search by name or email, then select **Edit** to update the customer name. |
+| [Customers](http://localhost/roamwell/backend/index.php?page=customers) | Add and search for a customer, edit their profile, or retire and restore access. |
+| [My bookings](http://localhost/roamwell/backend/index.php?page=trips) | Filter by status and open a booking to edit a pending request, cancel, or review history. |
+| [Reports](http://localhost/roamwell/backend/index.php?page=reports) | As an admin, filter by departure dates and view booking counts, status totals, and package summaries. |
 
 ### 5. Run the React UI if needed
 
@@ -160,6 +162,12 @@ To serve a built copy through Apache, run `npm.cmd run build` from `frontend` an
 5. Open **Surprise Destination**, choose a trip type and maximum budget, and reveal a published package. Try a very small budget to see the no-match state.
 6. In the administrator session, open **Admin → Customers**. Search for part of a registered customer's name or email. Clear the search to browse all customers. The directory displays up to 50 customers per page.
 7. Book an added package, such as **Udaipur Lakes and Courtyards**. Choose a future departure and traveler count, confirm the request in **Admin**, and verify the new status in **My bookings**.
+
+## Customer administration, bookings, and reports
+
+- **Customers** can be created by an administrator with an initial password. Admins can update name, sign-in email, phone, and address. Confirm a new email with the customer before saving it. Changing the sign-in email ends existing sessions. Retiring an account blocks sign-in and preserves its bookings. Restoring the account allows a fresh sign-in.
+- **Bookings** can be filtered by status. Customers can change the date or traveler count on their own future pending requests at the originally quoted per-person price. Admins can do the same for any pending booking and then confirm or decline it. Customers and admins can cancel future pending or confirmed bookings. Each recorded change appears in the booking history.
+- **Reports** show customer counts, booking counts by status, and package breakdowns by departure range. Confirmed booking value is the sum of confirmed quotes. No payment provider or payment workflow is enabled.
 
 ## Sign-in security
 
