@@ -1,1 +1,5 @@
 /config.local.php
+/backend/config.local.php
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.env.local

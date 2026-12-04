@@ -57,6 +57,9 @@ function url(string $page = 'home', array $parameters = []): string
 
 function redirect(string $page = 'home', array $parameters = []): never
 {
+    if (defined('TRAVELTRIP_JSON')) {
+        jsonResponse(['redirect' => ['page' => $page] + $parameters]);
+    }
     header('Location: ' . url($page, $parameters), true, 303);
     exit;
 }
@@ -67,9 +70,21 @@ function requireUser(?array $user, bool $admin = false): void
         redirect('login');
     }
     if ($admin && $user['role'] !== 'admin') {
+        if (defined('TRAVELTRIP_JSON')) {
+            jsonResponse(['error' => 'Administrator access is required.'], 403);
+        }
         http_response_code(403);
         exit('Administrator access is required.');
     }
+}
+
+function jsonResponse(array $payload, ?int $status = null): never
+{
+    if ($status !== null) {
+        http_response_code($status);
+    }
+    echo json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+    exit;
 }
 
 function activePackage(int $id): array

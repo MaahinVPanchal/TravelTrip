@@ -25,6 +25,9 @@ try {
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!hash_equals($_SESSION['csrf'], field($_POST, 'csrf'))) {
+            if (defined('TRAVELTRIP_JSON')) {
+                jsonResponse(['error' => 'Form expired. Reload the page and try again.'], 403);
+            }
             http_response_code(403);
             exit('Form expired. Reload the page and try again.');
         }
@@ -266,6 +269,38 @@ try {
     $page = 'database';
     $user = null;
     $error = '';
+}
+
+if (defined('TRAVELTRIP_JSON')) {
+    $data = match ($page) {
+        'home', 'surprise' => ['packages' => $packages],
+        'package' => [
+            'package' => $package,
+            'services' => array_column($services, 'name'),
+            'requestToken' => bin2hex(random_bytes(32)),
+            'minDeparture' => date('Y-m-d', strtotime('tomorrow')),
+            'maxDeparture' => date('Y-m-d', strtotime('+2 years')),
+        ],
+        'packing' => ['package' => $package, 'items' => $items, 'checked' => $checked],
+        'trips' => ['bookings' => array_map(static fn(array $booking): array =>
+            array_intersect_key($booking, array_flip(['id', 'title', 'departure', 'travelers', 'total', 'status'])), $bookings)],
+        'admin' => [
+            'packages' => $packages,
+            'bookings' => array_map(static function (array $booking): array {
+                $result = array_intersect_key($booking, array_flip([
+                    'id', 'title', 'departure', 'travelers', 'total', 'status', 'name', 'email',
+                ]));
+                $result['canDecide'] = $booking['status'] === 'pending' && $booking['departure'] > date('Y-m-d');
+                return $result;
+            }, $bookings),
+        ],
+        'edit' => ['package' => $package, 'destinations' => $destinations],
+        default => [],
+    };
+    jsonResponse($data + [
+        'page' => $page, 'user' => $user, 'csrf' => $_SESSION['csrf'],
+        'tripTypes' => TRIP_TYPES, 'error' => $error, 'flash' => $flash,
+    ]);
 }
 
 require __DIR__ . '/view.php';

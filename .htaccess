@@ -1,4 +1,0 @@
-Options -Indexes
-<FilesMatch "^(?:config(?:\.local|\.example)?\.php|app\.php|view\.php|schema\.sql|README\.md|create-admin\.php)$">
-    Require all denied
-</FilesMatch>
