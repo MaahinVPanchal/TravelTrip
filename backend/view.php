@@ -39,7 +39,7 @@ $titles = [
     'home' => 'Explore trips', 'surprise' => 'Surprise Destination',
     'package' => $package['title'] ?? 'Package', 'packing' => 'Packing checklist',
     'login' => 'Sign in', 'register' => 'Create an account', 'trips' => 'My bookings',
-    'admin' => 'Admin dashboard', 'edit' => $id ? 'Edit package' : 'Add package',
+    'admin' => 'Admin dashboard', 'customers' => 'Customers', 'edit' => $id ? 'Edit package' : 'Add package',
     'missing' => 'Page unavailable', 'database' => 'Database setup',
 ];
 ?>
@@ -242,7 +242,10 @@ $titles = [
     <?php elseif ($page === 'admin' || $page === 'trips'): ?>
         <section class="container section-space">
             <h1><?= e($titles[$page]) ?></h1>
-            <?php if ($page === 'admin'): ?><h2 class="h4 mt-4">Booking requests</h2><?php endif; ?>
+            <?php if ($page === 'admin'): ?>
+                <a class="btn btn-outline-dark mt-3" href="<?= e(url('customers')) ?>">Customers</a>
+                <h2 class="h4 mt-4">Booking requests</h2>
+            <?php endif; ?>
             <?php if ($bookings): ?>
                 <div class="surface table-responsive mt-3">
                     <table class="table align-middle mb-0">
@@ -292,6 +295,43 @@ $titles = [
                         </li>
                     <?php endforeach; ?>
                 </ul>
+            <?php endif; ?>
+        </section>
+    <?php elseif ($page === 'customers'): ?>
+        <section class="container section-space">
+            <a href="<?= e(url('admin')) ?>">Back to admin dashboard</a>
+            <h1 class="mt-3">Customers</h1>
+            <form method="get" class="mb-4">
+                <input type="hidden" name="page" value="customers">
+                <label for="customer-search" class="form-label">Search by name or email</label>
+                <div class="d-flex flex-wrap gap-2">
+                    <input class="form-control w-auto" id="customer-search" name="q" type="search"
+                        value="<?= e($search) ?>" maxlength="254">
+                    <button class="btn btn-primary">Search</button>
+                    <?php if ($search !== ''): ?><a class="btn btn-link" href="<?= e(url('customers')) ?>">Clear</a><?php endif; ?>
+                </div>
+            </form>
+            <?php if ($customers): ?>
+                <div class="surface table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead><tr><th scope="col">Name</th><th scope="col">Email</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($customers as $customer): ?>
+                            <tr><td><?= e($customer['name']) ?></td><td><?= e($customer['email']) ?></td></tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php else: ?>
+                <p>No customers found.</p>
+            <?php endif; ?>
+            <?php if ($after || $nextCustomer !== null): ?>
+                <nav class="d-flex gap-3 mt-3" aria-label="Customer pages">
+                    <?php if ($after): ?><a href="<?= e(url('customers', ['q' => $search])) ?>">First page</a><?php endif; ?>
+                    <?php if ($nextCustomer !== null): ?>
+                        <a href="<?= e(url('customers', ['q' => $search, 'after' => $nextCustomer])) ?>">Next page</a>
+                    <?php endif; ?>
+                </nav>
             <?php endif; ?>
         </section>
     <?php elseif ($page === 'edit'): ?>

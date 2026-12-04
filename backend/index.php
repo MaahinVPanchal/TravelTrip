@@ -238,6 +238,21 @@ try {
             }
             break;
 
+        case 'customers':
+            requireUser($user, true);
+            $search = mb_substr(field($_GET, 'q'), 0, 254);
+            $after = max(0, (int) field($_GET, 'after'));
+            $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            $customers = query(
+                "SELECT id, name, email FROM users WHERE role = 'customer' AND id > ?
+                 AND (name LIKE ? ESCAPE '!' OR email LIKE ? ESCAPE '!')
+                 ORDER BY id LIMIT 51",
+                [$after, $pattern, $pattern]
+            )->fetchAll();
+            $nextCustomer = count($customers) > 50 ? (int) $customers[49]['id'] : null;
+            $customers = array_slice($customers, 0, 50);
+            break;
+
         case 'edit':
             requireUser($user, true);
             $destinations = query('SELECT id, name FROM destinations ORDER BY name')->fetchAll();
@@ -294,6 +309,7 @@ if (defined('TRAVELTRIP_JSON')) {
                 return $result;
             }, $bookings),
         ],
+        'customers' => ['customers' => $customers, 'search' => $search, 'after' => $after, 'nextCustomer' => $nextCustomer],
         'edit' => ['package' => $package, 'destinations' => $destinations],
         default => [],
     };

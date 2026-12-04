@@ -34,7 +34,10 @@ export function Bookings({ data, ActionForm }) {
     const admin = data.page === 'admin';
     return <section className="container section-space">
         <h1>{admin ? 'Admin dashboard' : 'My bookings'}</h1>
-        {admin && <h2 className="h4 mt-4">Booking requests</h2>}
+        {admin && <>
+            <a className="btn btn-outline-dark mt-3" href={pageUrl('customers')}>Customers</a>
+            <h2 className="h4 mt-4">Booking requests</h2>
+        </>}
         {data.bookings.length ? <div className="surface table-responsive mt-3">
             <table className="table align-middle mb-0">
                 <thead><tr>
@@ -70,6 +73,36 @@ export function Bookings({ data, ActionForm }) {
                 </li>)}
             </ul>
         </>}
+    </section>;
+}
+
+export function Customers({ data }) {
+    return <section className="container section-space">
+        <a href={pageUrl('admin')}>Back to admin dashboard</a>
+        <h1 className="mt-3">Customers</h1>
+        <form method="get" action={pageUrl('customers')} className="mb-4">
+            <input type="hidden" name="page" value="customers" />
+            <label htmlFor="customer-search" className="form-label">Search by name or email</label>
+            <div className="d-flex flex-wrap gap-2">
+                <input className="form-control w-auto" id="customer-search" name="q" type="search"
+                    defaultValue={data.search} maxLength={254} />
+                <button className="btn btn-primary">Search</button>
+                {data.search && <a className="btn btn-link" href={pageUrl('customers')}>Clear</a>}
+            </div>
+        </form>
+        {data.customers.length ? <div className="surface table-responsive">
+            <table className="table align-middle mb-0">
+                <thead><tr><th scope="col">Name</th><th scope="col">Email</th></tr></thead>
+                <tbody>{data.customers.map(customer => <tr key={customer.id}>
+                    <td>{customer.name}</td><td>{customer.email}</td>
+                </tr>)}</tbody>
+            </table>
+        </div> : <p>No customers found.</p>}
+        {(data.after > 0 || data.nextCustomer !== null) && <nav className="d-flex gap-3 mt-3" aria-label="Customer pages">
+            {data.after > 0 && <a href={pageUrl('customers', { q: data.search })}>First page</a>}
+            {data.nextCustomer !== null &&
+                <a href={pageUrl('customers', { q: data.search, after: data.nextCustomer })}>Next page</a>}
+        </nav>}
     </section>;
 }
 
