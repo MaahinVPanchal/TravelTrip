@@ -24,6 +24,8 @@ Each row is a feature that can be reviewed and committed on its own. Customer se
 
 The presentation also lists mobile apps, AI recommendations, supplier integrations, payment gateways, translation, and loyalty as future enhancements.
 
+The PDF and PowerPoint call for customer add, update, delete, and search, agent records, membership plans and expiry, booking records, payment records, and reports. The admin and agent data-flow diagrams also show destination administration, agent sign-in, service management, and booking changes and cancellation. Verified contact changes, account retirement, agent-to-booking assignment, and detailed booking history are implementation choices. HTTPS, restricted database credentials, account recovery, administrator MFA, and audit logs are deployment and security work beyond the presentation's secure admin login requirement.
+
 ## What to build beyond the presentation
 
 ORN already offers bundled journeys, tour managers, on-trip support, and an app with itineraries, documents, and updates. Checkfront offers booking availability, payments, and reporting. These products establish a baseline for the agency tools above. [ORN journeys](https://www.orn.com/tours/about-orn) · [ORN app](https://play.google.com/store/apps/details?hl=en-IN&id=com.orn.app.travel) · [Checkfront](https://www.checkfront.com/industries/tours/)
@@ -121,7 +123,7 @@ Set-Location D:\xammp\htdocs\roamwell
 | --- | --- |
 | [Explore trips](http://localhost/roamwell/backend/) | The Roamwell home page loads and displays the sample tours. |
 | [Register](http://localhost/roamwell/backend/index.php?page=register) | Create a demo customer in an InPrivate window. |
-| [Sign in](http://localhost/roamwell/backend/index.php?page=login) | Sign in with the generated administrator credentials in your regular window. |
+| [Sign in](http://localhost/roamwell/backend/index.php?page=login) | Sign in with the generated administrator credentials in your regular window. The header displays the signed-in email and the Administrator or Customer role next to **Sign out**. |
 | [Admin dashboard](http://localhost/roamwell/backend/index.php?page=admin) | The dashboard opens after admin sign-in. Select **Customers**. |
 | [Customers](http://localhost/roamwell/backend/index.php?page=customers) | Search by name or email, then select **Edit** to update the customer name. |
 
@@ -172,3 +174,22 @@ The demo uses Indian destinations, INR prices, and departures in the Asia/Kolkat
 - Booking and package-management flows drew on [High-trip](https://github.com/Tarun-yadav355/High-trip). Roamwell uses its own source code and schema.
 - Forecasts come from [Open-Meteo](https://open-meteo.com/en/docs).
 - Sample travel photography is from [Unsplash](https://unsplash.com/).
+
+### Destination photo credits
+
+Photos for the 12 added destinations are served from Wikimedia Commons. The app uses resized previews where available and crops them to fit the cards.
+
+| Destination | Photographer | License | Source |
+| --- | --- | --- | --- |
+| Udaipur | tommy | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [Photo](https://commons.wikimedia.org/wiki/File:City_Palace_by_lake_Pichola%2C_Udaipur.jpg) |
+| Jaisalmer | Gérard Janot | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | [Photo](https://commons.wikimedia.org/wiki/File:Jaisalmer_forteresse.jpg) |
+| Jodhpur | Icekrish | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | [Photo](https://commons.wikimedia.org/wiki/File:The_Mehrangarh_fort.jpg) |
+| Rishikesh | Jaskirat Singh Bawa | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [Photo](https://commons.wikimedia.org/wiki/File:Rishikesh_Ghat_and_Ram_Jhulla.jpg) |
+| Varanasi | Vimalinarc | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Photo](https://commons.wikimedia.org/wiki/File:View_of_the_ghats_at_Varanasi.jpg) |
+| Hampi | Prakruth Gowda | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Photo](https://commons.wikimedia.org/wiki/File:Stone_Chariot_at_Vittala_Temple_Complex%2C_Hampi.jpg) |
+| Mysuru | Ramesh NG | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [Photo](https://commons.wikimedia.org/wiki/File:Mysore_Palace_-_Front_view.jpg) |
+| Darjeeling | Aman8565 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [Photo](https://commons.wikimedia.org/wiki/File:The_tea_garden_of_Darjeeling.jpg) |
+| Shillong | ANKAN | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Photo](https://commons.wikimedia.org/wiki/File:Ward's_Lake%2C_Shillong.jpg) |
+| Puducherry | Devanshi07 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Photo](https://commons.wikimedia.org/wiki/File:Rock_Beach_in_Puducherry.jpg) |
+| Amritsar | BENNY GROSS.1 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Photo](https://commons.wikimedia.org/wiki/File:The_Golden_Temple_in_Amritsar.jpg) |
+| Srinagar | Ashish Sharma | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | [Photo](https://commons.wikimedia.org/wiki/File:SrinagarLake1.jpg) |

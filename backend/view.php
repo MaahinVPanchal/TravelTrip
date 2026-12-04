@@ -67,6 +67,10 @@ $titles = [
             <?php if ($user): ?>
                 <a href="<?= e(url('trips')) ?>">My bookings</a>
                 <?php if ($user['role'] === 'admin'): ?><a href="<?= e(url('admin')) ?>">Admin</a><?php endif; ?>
+                <div class="small lh-sm">
+                    <div class="fw-semibold"><?= $user['role'] === 'admin' ? 'Administrator' : 'Customer' ?></div>
+                    <div class="text-secondary text-break"><?= e($user['email']) ?></div>
+                </div>
                 <form method="post" action="<?= e(url()) ?>">
                     <?php formFields('logout'); ?>
                     <button class="btn btn-sm btn-outline-dark">Sign out</button>

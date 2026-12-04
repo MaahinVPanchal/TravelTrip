@@ -31,7 +31,7 @@ $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
 
 try {
     $user = isset($_SESSION['user_id'])
-        ? query('SELECT id, name, role FROM users WHERE id = ?', [$_SESSION['user_id']])->fetch() ?: null
+        ? query('SELECT id, name, email, role FROM users WHERE id = ?', [$_SESSION['user_id']])->fetch() ?: null
         : null;
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {

@@ -85,6 +85,10 @@ function App() {
                     {user ? <>
                         <a href={pageUrl('trips')}>My bookings</a>
                         {user.role === 'admin' && <a href={pageUrl('admin')}>Admin</a>}
+                        <div className="small lh-sm">
+                            <div className="fw-semibold">{user.role === 'admin' ? 'Administrator' : 'Customer'}</div>
+                            <div className="text-secondary text-break">{user.email}</div>
+                        </div>
                         <ActionForm action="logout"><button className="btn btn-sm btn-outline-dark">Sign out</button></ActionForm>
                     </> : <a className="btn btn-sm btn-primary" href={pageUrl('login')}>Sign in</a>}
                 </div>

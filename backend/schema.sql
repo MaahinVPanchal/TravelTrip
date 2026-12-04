@@ -133,4 +133,36 @@ WHERE p.title IN ('Udaipur Lakes and Courtyards','Jaisalmer Fort and Desert Even
     'Mysuru Palace and Markets','Darjeeling Tea Hills','Shillong Hills and Waterfalls',
     'Puducherry Promenade and Coast','Amritsar Heritage Weekend','Srinagar Lake and Garden Escape');
 
+
+-- Fill in destination photos on fresh installs and existing demo databases.
+UPDATE destinations d
+JOIN (
+    SELECT 'Udaipur' AS destination_name,
+        'https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/City_Palace_by_lake_Pichola%2C_Udaipur.jpg/960px-City_Palace_by_lake_Pichola%2C_Udaipur.jpg' AS image_url
+    UNION ALL SELECT 'Jaisalmer',
+        'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Jaisalmer_forteresse.jpg/960px-Jaisalmer_forteresse.jpg'
+    UNION ALL SELECT 'Jodhpur',
+        'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/The_Mehrangarh_fort.jpg/960px-The_Mehrangarh_fort.jpg'
+    UNION ALL SELECT 'Rishikesh',
+        'https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/Rishikesh_Ghat_and_Ram_Jhulla.jpg/960px-Rishikesh_Ghat_and_Ram_Jhulla.jpg'
+    UNION ALL SELECT 'Varanasi',
+        'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/View_of_the_ghats_at_Varanasi.jpg/960px-View_of_the_ghats_at_Varanasi.jpg'
+    UNION ALL SELECT 'Hampi',
+        'https://upload.wikimedia.org/wikipedia/commons/a/a2/Stone_Chariot_at_Vittala_Temple_Complex%2C_Hampi.jpg'
+    UNION ALL SELECT 'Mysuru',
+        'https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Mysore_Palace_-_Front_view.jpg/960px-Mysore_Palace_-_Front_view.jpg'
+    UNION ALL SELECT 'Darjeeling',
+        'https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b8/The_tea_garden_of_Darjeeling.jpg/960px-The_tea_garden_of_Darjeeling.jpg'
+    UNION ALL SELECT 'Shillong',
+        'https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Ward%27s_Lake%2C_Shillong.jpg/960px-Ward%27s_Lake%2C_Shillong.jpg'
+    UNION ALL SELECT 'Puducherry',
+        'https://upload.wikimedia.org/wikipedia/commons/6/61/Rock_Beach_in_Puducherry.jpg'
+    UNION ALL SELECT 'Amritsar',
+        'https://thumb.wikimedia.org/wikipedia/commons/thumb/1/13/The_Golden_Temple_in_Amritsar.jpg/960px-The_Golden_Temple_in_Amritsar.jpg'
+    UNION ALL SELECT 'Srinagar',
+        'https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/SrinagarLake1.jpg/960px-SrinagarLake1.jpg'
+) photos ON photos.destination_name = d.name
+SET d.image_url = photos.image_url
+WHERE d.image_url = '';
+
 COMMIT;
