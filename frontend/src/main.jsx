@@ -4,6 +4,7 @@ import { pageUrl, request } from './api';
 import { Explore, Packing, Trip } from './Explore';
 import { Bookings, Customers, EditCustomer, EditTrip, SignIn } from './Account';
 import { BookingDetails, Reports } from './Operations';
+import { Assistance, Membership } from './Membership';
 import './style.css';
 
 const params = new URLSearchParams(window.location.search);
@@ -47,6 +48,7 @@ const screens = {
     home: Explore, surprise: Explore, package: Trip, packing: Packing,
     login: SignIn, register: SignIn, trips: Bookings, admin: Bookings,
     customers: Customers, customer: EditCustomer, edit: EditTrip, booking: BookingDetails, reports: Reports,
+    assistance: Assistance, membership: Membership,
 };
 
 function App() {
@@ -76,26 +78,44 @@ function App() {
     }, [data]);
 
     const user = data?.user;
+    const role = user?.role;
+    const links = [['home', 'Explore'], ['surprise', 'Surprise Destination'], ['membership', 'Membership']];
+    if (role === 'customer') links.push(['trips', 'My bookings'], ['assistance', 'Agent assistance']);
+    if (role === 'admin') links.push(['admin', 'Admin'], ['assistance', 'Travel agents']);
+    if (role === 'agent') links.push(['assistance', 'Assigned requests']);
+    const activePage = {
+        package: 'home', packing: 'home', checkout: 'membership', customers: 'admin',
+        customer: 'admin', edit: 'admin', reports: 'admin',
+        booking: { admin: 'admin', agent: 'assistance', customer: 'trips' }[role],
+    }[data?.page] || data?.page;
+    const accountLabel = { admin: 'Administrator', agent: 'Travel agent' }[role] ||
+        (user?.proExpiry ? 'Pro member' : 'Standard member');
     return <MutationContext.Provider value={{ csrf: data?.csrf, reportError: setError }}>
         <header className="site-header">
-            <nav className="container d-flex align-items-center justify-content-between py-3 gap-3 flex-wrap" aria-label="Main navigation">
+            <nav className="container site-nav" aria-label="Main navigation">
                 <a className="brand" href={pageUrl('home')}>TravelTrip<span>.</span></a>
-                <div className="nav-links d-flex gap-3 gap-md-4 align-items-center flex-wrap">
-                    <a href={pageUrl('home')}>Explore trips</a>
-                    <a href={pageUrl('surprise')}>Surprise Destination</a>
-                    {user ? <>
-                        <a href={pageUrl('trips')}>My bookings</a>
-                        {user.role === 'admin' && <a href={pageUrl('admin')}>Admin</a>}
-                        <div className="small lh-sm">
-                            <div className="fw-semibold">{user.role === 'admin' ? 'Administrator' : 'Customer'}</div>
-                            <div className="text-secondary text-break">{user.email}</div>
-                        </div>
+                <ul className="site-nav-links">
+                    {links.map(([target, label]) => <li key={target}><a href={pageUrl(target)} aria-current={activePage === target ? 'page' : undefined}>
+                        {label}{target === 'surprise' && user?.surpriseCount > 0 &&
+                            <span className="surprise-count" aria-label={`${user.surpriseCount} unclaimed rewards`}>{user.surpriseCount}</span>}
+                    </a></li>)}
+                </ul>
+                {user ? <details className="site-account">
+                    <summary><span className="site-account-name">{user.name}</span><span className="site-account-tier">{accountLabel}</span></summary>
+                    <div className="site-account-panel">
+                        <p className="mb-2 text-break">{user.email}</p>
                         <ActionForm action="logout"><button className="btn btn-sm btn-outline-dark">Sign out</button></ActionForm>
-                    </> : <a className="btn btn-sm btn-primary" href={pageUrl('login')}>Sign in</a>}
-                </div>
+                    </div>
+                </details> : <a className="btn btn-sm btn-primary site-sign-in" href={pageUrl('login')}>Sign in</a>}
             </nav>
         </header>
         <main>
+            {user?.surpriseCount > 0 && data?.page !== 'surprise' && <div className="container pt-3">
+                <aside className="surprise-notice">
+                    <strong>{user.surpriseCount === 1 ? 'A complimentary trip is waiting' : 'You have complimentary trips to claim'}</strong>
+                    <a href={pageUrl('surprise')}>Open Surprise Destination</a>
+                </aside>
+            </div>}
             {(error || data?.flash) && <div className="container pt-3">
                 {error && <div className="alert alert-danger" role="alert">{error}</div>}
                 {data?.flash && <div className="alert alert-success" role="status">{data.flash}</div>}

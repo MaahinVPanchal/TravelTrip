@@ -15,10 +15,10 @@ Each row is a feature that can be reviewed and committed on its own.
 | 1 | Administrator customer directory with name and email search | Implemented |
 | 2 | Administrator customer name editing | Implemented |
 | 3 | Administrator customer creation, profile updates, retirement, and restoration | Implemented |
-| 4 | Travel agent records and booking assignments | Deferred |
-| 5 | Membership plans, fees, enrollment, and expiry | Deferred |
+| 4 | Travel agent accounts, assistance requests, and booking assignments | Implemented |
+| 5 | Standard and Pro plans, Braintree Sandbox enrollment, and expiry | Implemented |
 | 6 | Booking details, status filters, pending-request edits, cancellation, and history | Implemented |
-| 7 | Test-only payment records | Deferred |
+| 7 | Test-only payment records | Braintree Sandbox for Pro memberships and approved tours |
 | 8 | Customer and booking reports with departure-date filters | Implemented |
 | 9 | Departure readiness with permit and booking deadlines, packing tasks, and a weather contingency plan | Planned |
 
@@ -30,13 +30,39 @@ The PDF and PowerPoint call for customer add, update, delete, and search, agent 
 
 | Priority | Work | Status |
 | --- | --- | --- |
-| 1 | Add travel agent accounts, agent sign-in, and booking assignments. Define which bookings, packages, and services each agent can manage. | Deferred |
-| 2 | Add membership plans, fees, enrollment, and expiry tracking. | Deferred |
-| 3 | Add simulated payments and payment reports with sample amounts, references, and statuses. Keep the flow test-only. | Deferred |
-| 4 | Add administration screens for destinations and package services. | Pending |
-| 5 | Reconcile the PDF and PowerPoint diagrams and data dictionary with the completed modules. Update the demo walkthrough with the final screens. | Pending |
+| 1 | Add agent-owned package and service administration and agent reports from the presentation. | Pending |
+| 2 | Add an administrator payment report and refund handling for paid tours. | Pending |
+| 3 | Add administration screens for destinations and package services. | Pending |
+| 4 | Reconcile the PDF and PowerPoint diagrams and data dictionary with the completed modules. Update the demo walkthrough with the final screens. | Pending |
 
 Departure readiness is an optional follow-up. Public hosting has a separate checklist under [Sign-in security](#sign-in-security).
+
+## PDF and PowerPoint diagram comparison
+
+| Diagram | Implementation and remaining differences |
+| --- | --- |
+| System flow | Registration, sign-in, tour browsing, booking requests, admin approval, sandbox payment, weather, packing and Surprise Destination are implemented. Cart and save-for-later are pending. |
+| Context DFD | Customers, admins and agents interact with the app, and weather comes from an external API. E-tickets, invoices and outbound notifications are pending. |
+| Customer DFD | Registration, search, booking history, weather and checklists are implemented with the existing inputs. Surprise Destination uses trip type and budget. The diagram also shows duration, month and departure city filters. |
+| Admin DFD | Customer, agent, package and booking management and booking reports are implemented. Destination administration and broader reports are pending. |
+| Travel-agent DFD | Admin-created agent accounts, sign-in, assigned requests and linked booking creation, updates and cancellation are implemented. Agent-owned catalog and service edits and agent reports are pending. |
+| ER diagram and data dictionary | Customers place bookings for packages, and packages belong to destinations. The schema uses shared user accounts, package-linked services, packing checklists keyed by user and package, and destination-linked Surprise Destination entries. Membership plans, Braintree payments and agent requests extend the diagram. |
+
+## Demo memberships and travel agents
+
+Import the updated schema before running the new code. Standard is free and applies automatically to every customer without an active Pro term. It includes self-service booking, weather, and packing checklists. Pro adds Surprise Destination and travel-agent assistance with bookings, services, and destination planning.
+
+On **Membership**, a signed-in customer can open Braintree Sandbox checkout for a 30-day Pro term. An approved sandbox payment activates Pro. Successful renewals extend the current expiry. The page shows Braintree test payment results and transaction IDs. Earlier simulator records do not grant Pro access.
+
+Run `composer install --working-dir=backend` to install the PHP SDK. Copy the `braintree` section from `backend/config.example.php` to the ignored `backend/config.local.php` and enter your Sandbox API keys there. Set `merchant_account_id` to the ID of the processing account from the Sandbox Control Panel. The checkout defaults to INR 499.00. For a sandbox processing account in another currency, set `currency` to that account's currency and enter the agreed test amount using two decimal places in `amount`. Set `paypal` to `true` after linking a PayPal Sandbox account to Braintree if you want to offer PayPal alongside cards.
+
+To test by card, use Braintree's test Visa number `4111111111111111`, a future expiry, and a three-digit CVV. To review an uncertain result, search the Sandbox Control Panel for the order reference displayed by checkout before accepting another payment.
+
+An administrator opens **Travel agents** to create agent accounts and assign customer requests. Agents use the regular sign-in screen and see their assigned requests. An agent can create a pending booking for a customer from an assigned booking request, edit or cancel a linked booking while the assignment is open, and send a response that resolves the request. Administrators approve or decline bookings. Customers can see responses under **Agent assistance**.
+
+Standard and Pro customers can request a tour. Once an administrator confirms the request, its owner can open **Pay for trip** from **My bookings**. The Braintree Sandbox payment is recorded separately from membership payments. For a USD sandbox processing account, the tour checkout shows the INR booking total, the sandbox USD charge, and the configurable demo rate (`tour_usd_inr_per_dollar`, default ₹100 per USD). For an INR account it uses the original booking total. Paid or processing bookings require administrator support for cancellations because automatic refunds are pending.
+
+While Pro is active, paying for an approved tour requested within a successful Pro term unlocks a Surprise Destination wheel spin. The header and page banner show unclaimed rewards. Each spin selects an active package at a different destination and records it against the source booking. Reserving the prize creates a separate pending booking for one traveler at ₹0. The customer picks a departure date and an administrator confirms availability. The complimentary booking bypasses Braintree.
 
 ## Commit and push README updates
 

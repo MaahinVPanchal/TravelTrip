@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS users (
     role ENUM('customer','admin') NOT NULL DEFAULT 'customer'
 ) ENGINE=InnoDB;
 
+ALTER TABLE users MODIFY role ENUM('customer','admin','agent') NOT NULL DEFAULT 'customer';
+
 CREATE TABLE IF NOT EXISTS customer_profiles (
     user_id INT UNSIGNED PRIMARY KEY,
     phone VARCHAR(40) NOT NULL DEFAULT '',
@@ -101,6 +103,79 @@ CREATE TABLE IF NOT EXISTS packing_checklists (
 CREATE TABLE IF NOT EXISTS surprise_destinations (
     destination_id INT UNSIGNED PRIMARY KEY,
     FOREIGN KEY (destination_id) REFERENCES destinations(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS membership_plans (
+    code VARCHAR(20) PRIMARY KEY,
+    name VARCHAR(40) NOT NULL,
+    fee INT UNSIGNED NOT NULL,
+    duration_days SMALLINT UNSIGNED NULL
+) ENGINE=InnoDB;
+
+INSERT IGNORE INTO membership_plans VALUES ('standard', 'Standard', 0, NULL), ('pro', 'Pro', 499, 30);
+
+CREATE TABLE IF NOT EXISTS membership_payments (
+    reference CHAR(64) PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
+    plan_code VARCHAR(20) NOT NULL,
+    amount INT UNSIGNED NOT NULL,
+    status ENUM('succeeded','failed') NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at DATETIME NULL,
+    INDEX (user_id, expires_at),
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (plan_code) REFERENCES membership_plans(code)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS agent_requests (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
+    agent_id INT UNSIGNED NULL,
+    booking_id INT UNSIGNED NULL,
+    topic ENUM('booking','services','surprise') NOT NULL,
+    details VARCHAR(2000) NOT NULL,
+    response VARCHAR(2000) NOT NULL DEFAULT '',
+    status ENUM('open','resolved') NOT NULL DEFAULT 'open',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (agent_id) REFERENCES users(id),
+    FOREIGN KEY (booking_id) REFERENCES bookings(id),
+    INDEX (booking_id, agent_id, status)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS braintree_payments (
+    reference CHAR(32) PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
+    transaction_id VARCHAR(64) UNIQUE,
+    amount DECIMAL(10,2) NOT NULL,
+    currency CHAR(3) NOT NULL,
+    status ENUM('processing','succeeded','failed') NOT NULL DEFAULT 'processing',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    expires_at DATETIME NULL,
+    INDEX (user_id, status, expires_at),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS surprise_rewards (
+    source_booking_id INT UNSIGNED PRIMARY KEY,
+    prize_package_id INT UNSIGNED NOT NULL,
+    reward_booking_id INT UNSIGNED UNIQUE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (source_booking_id) REFERENCES bookings(id),
+    FOREIGN KEY (prize_package_id) REFERENCES tour_packages(id),
+    FOREIGN KEY (reward_booking_id) REFERENCES bookings(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS tour_payments (
+    reference CHAR(32) PRIMARY KEY,
+    booking_id INT UNSIGNED NOT NULL,
+    transaction_id VARCHAR(64) UNIQUE,
+    amount DECIMAL(10,2) NOT NULL,
+    currency CHAR(3) NOT NULL,
+    status ENUM('processing','succeeded','failed') NOT NULL DEFAULT 'processing',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX (booking_id, status, created_at),
+    FOREIGN KEY (booking_id) REFERENCES bookings(id)
 ) ENGINE=InnoDB;
 
 INSERT IGNORE INTO destinations (name,region,latitude,longitude,image_url) VALUES

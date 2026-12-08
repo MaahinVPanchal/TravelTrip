@@ -43,9 +43,27 @@ $titles = [
     'login' => 'Sign in', 'register' => 'Create an account', 'trips' => 'My bookings',
     'admin' => 'Admin dashboard', 'customers' => 'Customers', 'customer' => $id ? 'Edit customer' : 'Add customer',
     'booking' => 'Booking details', 'reports' => 'Reports',
+    'membership' => 'Membership plans', 'assistance' => 'Travel-agent assistance',
+    'checkout' => $id ? 'Tour checkout' : 'Pro checkout',
     'edit' => $id ? 'Edit package' : 'Add package',
     'missing' => 'Page unavailable', 'database' => 'Database setup',
 ];
+$navigation = ['home' => 'Explore', 'surprise' => 'Surprise Destination', 'membership' => 'Membership'];
+$role = $user['role'] ?? '';
+if ($role === 'customer') {
+    $navigation += ['trips' => 'My bookings', 'assistance' => 'Agent assistance'];
+} elseif ($role === 'admin') {
+    $navigation += ['admin' => 'Admin', 'assistance' => 'Travel agents'];
+} elseif ($role === 'agent') {
+    $navigation['assistance'] = 'Assigned requests';
+}
+$activeNavigation = match ($page) {
+    'package', 'packing' => 'home',
+    'checkout' => $id ? 'trips' : 'membership',
+    'booking' => ['admin' => 'admin', 'agent' => 'assistance'][$role] ?? 'trips',
+    'customers', 'customer', 'edit', 'reports' => 'admin',
+    default => $page,
+};
 ?>
 <!doctype html>
 <html lang="en">
@@ -60,26 +78,30 @@ $titles = [
 </head>
 <body>
 <header class="site-header">
-    <nav class="container d-flex align-items-center justify-content-between py-3 gap-3 flex-wrap" aria-label="Main navigation">
+    <nav class="container site-nav" aria-label="Main navigation">
         <a class="brand" href="<?= e(url()) ?>">Roamwell<span>.</span></a>
-        <div class="nav-links d-flex gap-3 gap-md-4 align-items-center flex-wrap">
-            <a href="<?= e(url()) ?>">Explore trips</a>
-            <a href="<?= e(url('surprise')) ?>">Surprise Destination</a>
-            <?php if ($user): ?>
-                <a href="<?= e(url('trips')) ?>">My bookings</a>
-                <?php if ($user['role'] === 'admin'): ?><a href="<?= e(url('admin')) ?>">Admin</a><?php endif; ?>
-                <div class="small lh-sm">
-                    <div class="fw-semibold"><?= $user['role'] === 'admin' ? 'Administrator' : 'Customer' ?></div>
-                    <div class="text-secondary text-break"><?= e($user['email']) ?></div>
+        <ul class="site-nav-links">
+            <?php foreach ($navigation as $target => $label): ?>
+                <li><a href="<?= e(url($target)) ?>" <?= $activeNavigation === $target ? 'aria-current="page"' : '' ?>><?= e($label) ?><?php if ($target === 'surprise' && !empty($user['surpriseCount'])): ?>
+                    <span class="surprise-count" aria-label="<?= e($user['surpriseCount']) ?> unclaimed rewards"><?= e($user['surpriseCount']) ?></span>
+                <?php endif; ?></a></li>
+            <?php endforeach; ?>
+        </ul>
+        <?php if ($user): ?>
+            <?php $accountLabel = ['admin' => 'Administrator', 'agent' => 'Travel agent'][$role] ?? ($user['proExpiry'] ? 'Pro member' : 'Standard member'); ?>
+            <details class="site-account">
+                <summary><span class="site-account-name"><?= e($user['name']) ?></span><span class="site-account-tier"><?= e($accountLabel) ?></span></summary>
+                <div class="site-account-panel">
+                    <p class="mb-2 text-break"><?= e($user['email']) ?></p>
+                    <form method="post" action="<?= e(url()) ?>">
+                        <?php formFields('logout'); ?>
+                        <button class="btn btn-sm btn-outline-dark">Sign out</button>
+                    </form>
                 </div>
-                <form method="post" action="<?= e(url()) ?>">
-                    <?php formFields('logout'); ?>
-                    <button class="btn btn-sm btn-outline-dark">Sign out</button>
-                </form>
-            <?php else: ?>
-                <a class="btn btn-sm btn-outline-dark" href="<?= e(url('login')) ?>">Sign in</a>
-            <?php endif; ?>
-        </div>
+            </details>
+        <?php else: ?>
+            <a class="btn btn-sm btn-primary site-sign-in" href="<?= e(url('login')) ?>">Sign in</a>
+        <?php endif; ?>
     </nav>
 </header>
 <main>
@@ -87,6 +109,14 @@ $titles = [
         <div class="container pt-3">
             <?php if ($error): ?><div class="alert alert-danger" role="alert"><?= e($error) ?></div><?php endif; ?>
             <?php if ($flash): ?><div class="alert alert-success" role="status"><?= e($flash) ?></div><?php endif; ?>
+        </div>
+    <?php endif; ?>
+    <?php if (!empty($user['surpriseCount']) && $page !== 'surprise'): ?>
+        <div class="container pt-3">
+            <aside class="surprise-notice">
+                <strong><?= $user['surpriseCount'] === 1 ? 'A complimentary trip is waiting' : 'You have complimentary trips to claim' ?></strong>
+                <a href="<?= e(url('surprise')) ?>">Open Surprise Destination</a>
+            </aside>
         </div>
     <?php endif; ?>
 
@@ -102,11 +132,17 @@ $titles = [
         </section>
     <?php endif; ?>
 
-    <?php if (in_array($page, ['home', 'surprise'], true)): ?>
+    <?php if ($page === 'checkout'): ?>
+        <?php require __DIR__ . '/checkout-view.php'; ?>
+    <?php elseif (in_array($page, ['membership', 'assistance'], true)): ?>
+        <?php require __DIR__ . '/membership-view.php'; ?>
+    <?php elseif (in_array($page, ['home', 'surprise'], true)): ?>
         <section class="container section-space" id="packages">
             <?php if ($page === 'surprise'): ?>
                 <h1>Surprise Destination</h1>
-                <p class="text-secondary">Choose your trip style and budget per person to reveal a matching getaway.</p>
+                <?php require __DIR__ . '/surprise-view.php'; ?>
+                <h2 class="h3 mt-5">Explore a surprise getaway</h2>
+                <p class="text-secondary">Choose a trip style or budget to find a package at its listed price.</p>
             <?php else: ?>
                 <h2>Explore trips</h2>
             <?php endif; ?>
@@ -157,6 +193,7 @@ $titles = [
                         <h2 class="h4 mt-4">What’s included</h2>
                         <ul><?php foreach ($services as $service): ?><li><?= e($service['name']) ?></li><?php endforeach; ?></ul>
                     <?php endif; ?>
+                    <?php if (!empty($user['proExpiry'])): ?><p><a href="<?= e(url('assistance', ['topic' => 'services'])) ?>">Ask an agent about trip services</a></p><?php endif; ?>
                     <section class="surface p-4 mt-4" data-weather data-lat="<?= e($package['latitude']) ?>" data-lon="<?= e($package['longitude']) ?>">
                         <h2 class="h4">Weather in <?= e($package['destination']) ?></h2>
                         <p data-weather-status role="status">Loading local weather…</p>
@@ -169,7 +206,9 @@ $titles = [
                     <aside class="surface p-4">
                         <h2 class="h4">Request this trip</h2>
                         <p><strong class="fs-3"><?= money($package['price']) ?></strong> per person</p>
-                        <?php if ($user): ?>
+                        <?php if (($user['role'] ?? '') === 'agent'): ?>
+                            <a href="<?= e(url('assistance')) ?>">Open assigned requests</a>
+                        <?php elseif ($user): ?>
                             <form method="post">
                                 <?php formFields('book'); ?>
                                 <input type="hidden" name="request_token" value="<?= e(bin2hex(random_bytes(32))) ?>">
@@ -284,7 +323,12 @@ $titles = [
                                 <?php if ($page === 'admin'): ?><td><?= e($booking['name']) ?><br><small><?= e($booking['email']) ?></small></td><?php endif; ?>
                                 <td><?= e($booking['departure']) ?></td><td><?= e($booking['travelers']) ?></td>
                                 <td><?= money($booking['total']) ?></td>
-                                <td><span class="booking-status status-<?= e($booking['status']) ?>"><?= e(ucfirst($booking['status'])) ?></span></td>
+                                <td><span class="booking-status status-<?= e($booking['status']) ?>"><?= e(ucfirst($booking['status'])) ?></span>
+                                    <?php if ($booking['canPay']): ?>
+                                        <?php if ($admin): ?><small class="d-block mt-1">Awaiting payment</small>
+                                        <?php else: ?><a class="d-block mt-1" href="<?= e(url('checkout', ['id' => $booking['id']])) ?>">Pay for trip</a><?php endif; ?>
+                                    <?php elseif ($booking['payment_status'] === 'succeeded'): ?><small class="d-block mt-1">Paid</small><?php endif; ?>
+                                </td>
                                 <?php if ($page === 'admin'): ?>
                                     <td>
                                         <?php if ($booking['canDecide']): ?>
@@ -324,11 +368,29 @@ $titles = [
         </section>
     <?php elseif ($page === 'booking'): ?>
         <section class="container section-space">
-            <a href="<?= e(url($admin ? 'admin' : 'trips')) ?>">Back to <?= $admin ? 'admin dashboard' : 'my bookings' ?></a>
+            <a href="<?= e(url($admin ? 'admin' : ($agent ? 'assistance' : 'trips'))) ?>">Back to <?= $admin ? 'admin dashboard' : ($agent ? 'assigned requests' : 'my bookings') ?></a>
             <h1 class="mt-3"><?= e($booking['title']) ?></h1>
+            <?php if ((int) $booking['total'] === 0): ?><p class="member-status member-status-succeeded">Complimentary Pro trip</p><?php endif; ?>
             <p class="text-secondary">Booking #<?= e($booking['id']) ?> · <?= e(ucfirst($booking['status'])) ?></p>
             <?php if ($admin): ?><p>Customer: <?= e($booking['name']) ?> (<?= e($booking['email']) ?>)</p><?php endif; ?>
             <p>Departure <?= e($booking['departure']) ?> · Travelers <?= e($booking['travelers']) ?> · <?= money($booking['total']) ?></p>
+            <?php if ($tourPayment || $booking['canPay']): ?>
+                <section class="surface p-3 mb-3">
+                    <h2 class="h5">Tour payment</h2>
+                    <?php if ($tourPayment): ?>
+                        <p class="mb-2"><?= e(['succeeded' => 'Paid', 'processing' => 'Awaiting gateway confirmation', 'failed' => 'Last attempt declined'][$tourPayment['status']]) ?> · <?= e($tourPayment['currency'] . ' ' . $tourPayment['amount']) ?></p>
+                        <p class="small text-break mb-2">Reference <?= e($tourPayment['transaction_id'] ?? $tourPayment['reference']) ?></p>
+                    <?php endif; ?>
+                    <?php if ($booking['canPay']): ?>
+                        <?php if ($role === 'customer'): ?>
+                            <a class="btn btn-primary" href="<?= e(url('checkout', ['id' => $booking['id']])) ?>">Pay for trip</a>
+                        <?php else: ?><p class="mb-0">Awaiting customer payment.</p><?php endif; ?>
+                    <?php endif; ?>
+                </section>
+            <?php endif; ?>
+            <?php if ($user['proExpiry']): ?>
+                <p><a href="<?= e(url('assistance', ['topic' => 'booking', 'id' => $booking['id']])) ?>">Ask an agent about this booking</a></p>
+            <?php endif; ?>
             <?php if ($booking['canEdit']): ?>
                 <form method="post" class="surface p-4 mb-3">
                     <?php formFields('booking-update'); ?>

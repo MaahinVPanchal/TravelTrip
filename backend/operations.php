@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 const BOOKING_STATUSES = ['pending', 'confirmed', 'declined', 'cancelled'];
 const BOOKING_SELECT = 'SELECT b.id, b.user_id, b.departure, b.travelers, b.total, b.status,
+    (SELECT t.status FROM tour_payments t WHERE t.booking_id = b.id
+     ORDER BY FIELD(t.status, "succeeded", "processing", "failed"), t.created_at DESC LIMIT 1) AS payment_status,
     p.title, u.name, u.email FROM bookings b JOIN tour_packages p ON p.id = b.package_id
     JOIN users u ON u.id = b.user_id';
 
@@ -111,12 +113,35 @@ function recordBookingEvent(int $booking, int $actor, string $action): void
     );
 }
 
+function submitBooking(int $customerId, int $actorId, int $packageId, string $departure, int $travelers, string $requestKey): int
+{
+    $saved = query(
+        'INSERT INTO bookings (user_id, package_id, departure, travelers, total, request_token)
+         SELECT ?, id, ?, ?, price * ?, ? FROM tour_packages WHERE id = ? AND active = 1
+         ON DUPLICATE KEY UPDATE request_token = bookings.request_token',
+        [$customerId, $departure, $travelers, $travelers, $requestKey, $packageId]
+    );
+    if ($saved->rowCount()) {
+        $booking = (int) db()->lastInsertId();
+        recordBookingEvent($booking, $actorId, 'requested');
+        return $booking;
+    }
+    $booking = query('SELECT id FROM bookings WHERE request_token = ?', [$requestKey])->fetchColumn();
+    if (!$booking) {
+        throw new DomainException('This package is currently unavailable.');
+    }
+    return (int) $booking;
+}
+
 function bookingOptions(array $booking, bool $admin): array
 {
     $upcoming = $booking['departure'] > date('Y-m-d');
     $pending = $upcoming && $booking['status'] === 'pending';
+    $approved = $upcoming && $booking['status'] === 'confirmed';
+    $paymentLocked = in_array($booking['payment_status'] ?? '', ['processing', 'succeeded'], true);
     return ['canEdit' => $pending, 'canDecide' => $admin && $pending,
-        'canCancel' => $pending || ($upcoming && $booking['status'] === 'confirmed')];
+        'canCancel' => $pending || ($approved && !$paymentLocked),
+        'canPay' => $approved && (int) $booking['total'] > 0 && !$paymentLocked];
 }
 
 function changeBooking(int $id, array $user, string $action, array $input): void
@@ -127,7 +152,11 @@ function changeBooking(int $id, array $user, string $action, array $input): void
     }
     transaction(static function () use ($id, $user, $action, $input, $admin): void {
         $booking = query('SELECT * FROM bookings WHERE id = ? FOR UPDATE', [$id])->fetch();
-        if (!$booking || (!$admin && (int) $booking['user_id'] !== (int) $user['id'])) {
+        $agent = $user['role'] === 'agent';
+        if (!$booking || (!$admin && ($agent ? !query(
+            "SELECT id FROM agent_requests WHERE booking_id = ? AND agent_id = ? AND status = 'open' FOR UPDATE",
+            [$id, $user['id']]
+        )->fetchColumn() : (int) $booking['user_id'] !== (int) $user['id']))) {
             throw new DomainException('Booking is unavailable.');
         }
         $options = bookingOptions($booking, $admin);
@@ -141,6 +170,18 @@ function changeBooking(int $id, array $user, string $action, array $input): void
                 [$departure, $travelers, $total, $id]);
         } elseif (($action === 'cancelled' && $options['canCancel'])
             || (in_array($action, ['confirmed', 'declined'], true) && $options['canDecide'])) {
+            if ($action === 'cancelled' && query(
+                "SELECT reference FROM tour_payments WHERE booking_id = ? AND status IN ('processing','succeeded') FOR UPDATE", [$id]
+            )->fetchColumn()) {
+                throw new DomainException('This booking has a payment. Contact the administrator to arrange cancellation or a refund.');
+            }
+            if ($action === 'cancelled' && query(
+                "SELECT child.id FROM surprise_rewards r JOIN bookings child ON child.id = r.reward_booking_id
+                 WHERE r.source_booking_id = ? AND child.status IN ('pending', 'confirmed')
+                 FOR UPDATE", [$id]
+            )->fetchColumn()) {
+                throw new DomainException('Cancel the linked complimentary booking before cancelling this trip.');
+            }
             query('UPDATE bookings SET status = ? WHERE id = ?', [$action, $id]);
         } else {
             throw new DomainException('This booking no longer allows that change.');

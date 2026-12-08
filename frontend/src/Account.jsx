@@ -1,5 +1,5 @@
 import React from 'react';
-import { money, pageUrl } from './api';
+import { checkoutUrl, money, pageUrl } from './api';
 import { TypeOptions } from './Explore';
 
 export function SignIn({ data, params, ActionForm }) {
@@ -63,7 +63,12 @@ export function Bookings({ data, ActionForm }) {
                         <small className="text-secondary">#{booking.id}</small></td>
                     {admin && <td>{booking.name}<br /><small>{booking.email}</small></td>}
                     <td>{booking.departure}</td><td>{booking.travelers}</td><td>{money(booking.total)}</td>
-                    <td><span className={'text-capitalize booking-status status-' + booking.status}>{booking.status}</span></td>
+                    <td>
+                        <span className={'text-capitalize booking-status status-' + booking.status}>{booking.status}</span>
+                        {booking.canPay && (admin ? <small className="d-block mt-1">Awaiting payment</small> :
+                            <a className="d-block mt-1" href={checkoutUrl(booking.id)}>Pay for trip</a>)}
+                        {booking.payment_status === 'succeeded' && <small className="d-block mt-1">Paid</small>}
+                    </td>
                     {admin && <td>
                         {booking.canDecide ? <ActionForm action="status" className="d-flex gap-2">
                             <input type="hidden" name="booking" value={booking.id} />

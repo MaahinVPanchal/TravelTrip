@@ -1,4 +1,4 @@
 Options -Indexes
-<FilesMatch "^(?:\.env(?:\..*)?|config(?:\.local|\.example)?\.php|app\.php|operations\.php|view\.php|schema\.sql|README\.md|create-admin\.php)$">
+<FilesMatch "^(?:\.env(?:\..*)?|config(?:\.local|\.example)?\.php|app\.php|operations\.php|memberships\.php|braintree-checkout\.php|checkout-view\.php|membership-view\.php|surprise-rewards\.php|surprise-view\.php|view\.php|schema\.sql|composer\.(?:json|lock)|README\.md|create-admin\.php)$">
     Require all denied
 </FilesMatch>

@@ -27,7 +27,38 @@ function TripCard({ trip }) {
     </article>;
 }
 
-export function Explore({ data, params }) {
+function SurpriseWheel({ data, ActionForm }) {
+    return <>
+        <div className="surprise-stage">
+            <div className={'surprise-wheel-box' + (data.selectedReward ? ' surprise-revealed' : '')} aria-hidden="true">
+                <div className="surprise-pointer" /><div className="surprise-wheel"><span>✦</span></div>
+            </div>
+            <div className="surprise-stage-content">
+                <h2>Spin for your next trip</h2>
+                <p>Each qualifying confirmed booking made during Pro unlocks one complimentary trip for one traveler.</p>
+                {!data.rewards.length && <a className="btn btn-sun" href={pageUrl('home') + '#packages'}>Browse tours</a>}
+            </div>
+        </div>
+        {data.rewards.map(reward => <article className="surface surprise-reward" key={reward.id}>
+            {reward.prize_image && <img src={reward.prize_image} width="320" height="220" alt="" loading="lazy" />}
+            <div>
+                <p className="meta mb-1">Reward from {reward.title} · Booking #{reward.id}</p>
+                <h3>{reward.prize_title || 'Your wheel spin is ready'}</h3>
+                {reward.prize_title && <p>{reward.prize_destination} · {reward.prize_days} days · ₹0 for one traveler</p>}
+                {reward.reward_booking_id ? <a href={pageUrl('booking', { id: reward.reward_booking_id })}>View complimentary booking</a> :
+                    <ActionForm action={reward.prize_title ? 'surprise-reserve' : 'surprise-spin'}>
+                        <input type="hidden" name="source" value={reward.id} />
+                        {reward.prize_title && <label className="form-label me-2">Departure
+                            <input className="form-control mt-1" type="date" name="departure" min={data.minDeparture} max={data.maxDeparture} required />
+                        </label>}
+                        <button className="btn btn-primary">{reward.prize_title ? 'Request free trip' : 'Spin the wheel'}</button>
+                    </ActionForm>}
+            </div>
+        </article>)}
+    </>;
+}
+
+export function Explore({ data, params, ActionForm }) {
     const surprise = data.page === 'surprise';
     return <>
         {!surprise && <section className="container pt-4 pt-lg-5">
@@ -47,7 +78,9 @@ export function Explore({ data, params }) {
         <section className={'container section-space' + (surprise ? ' narrow' : '')} id="packages">
             {surprise ? <>
                 <h1>Surprise Destination</h1>
-                <p className="text-secondary">Choose your trip style and budget per person to reveal a matching getaway.</p>
+                <SurpriseWheel data={data} ActionForm={ActionForm} />
+                <h2 className="h3 mt-5">Explore a surprise getaway</h2>
+                <p className="text-secondary">Choose a trip style or budget to find a package at its listed price.</p>
             </> : <h2>Explore trips</h2>}
             <form method="get" action="#packages" className="surface filter-panel row g-3 align-items-end mx-0 mb-4 p-3">
                 <input type="hidden" name="page" value={data.page} />
@@ -90,13 +123,14 @@ export function Trip({ data, ActionForm }) {
                     <h2 className="h4 mt-4">What’s included</h2>
                     <ul>{data.services.map(service => <li key={service}>{service}</li>)}</ul>
                 </>}
+                {data.user?.proExpiry && <p><a href={pageUrl('assistance', { topic: 'services' })}>Ask an agent about trip services</a></p>}
                 <Weather trip={trip} />
             </div>
             <div className="col-lg-4">
                     <aside className="surface booking-panel p-4">
                     <h2 className="h4">Request this trip</h2>
                     <p><strong className="fs-3">{money(trip.price)}</strong> per person</p>
-                    {data.user ? <>
+                    {data.user?.role === 'agent' ? <a href={pageUrl('assistance')}>Open assigned requests</a> : data.user ? <>
                         <ActionForm action="book">
                             <input type="hidden" name="request_token" value={data.requestToken} />
                             <label htmlFor="departure" className="form-label">Departure date</label>

@@ -2,6 +2,11 @@ export function pageUrl(page, parameters = {}) {
     return '?' + new URLSearchParams({ page, ...parameters });
 }
 
+export function checkoutUrl(bookingId) {
+    const backend = import.meta.env.DEV ? '/index.php' : '../../backend/index.php';
+    return backend + pageUrl('checkout', bookingId ? { id: bookingId } : {});
+}
+
 export async function request(params, options = {}) {
     const endpoint = import.meta.env.DEV ? '/api.php' : '../../backend/api.php';
     const response = await fetch(endpoint + '?' + params, options);

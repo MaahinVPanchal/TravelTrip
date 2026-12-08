@@ -1,15 +1,27 @@
 import React from 'react';
-import { money, pageUrl } from './api';
+import { checkoutUrl, money, pageUrl } from './api';
 
 export function BookingDetails({ data, ActionForm }) {
-    const { booking, history } = data;
+    const { booking, history, tourPayment } = data;
     const admin = data.user.role === 'admin';
+    const agent = data.user.role === 'agent';
     return <section className="container section-space">
-        <a href={pageUrl(admin ? 'admin' : 'trips')}>Back to {admin ? 'admin dashboard' : 'my bookings'}</a>
+        <a href={pageUrl(admin ? 'admin' : agent ? 'assistance' : 'trips')}>Back to {admin ? 'admin dashboard' : agent ? 'assigned requests' : 'my bookings'}</a>
         <h1 className="mt-3">{booking.title}</h1>
+        {Number(booking.total) === 0 && <p className="member-status member-status-succeeded">Complimentary Pro trip</p>}
         <p className="text-secondary">Booking #{booking.id} · <span className="text-capitalize">{booking.status}</span></p>
         {admin && <p>Customer: {booking.name} ({booking.email})</p>}
         <p>Departure {booking.departure} · Travelers {booking.travelers} · {money(booking.total)}</p>
+        {data.user.proExpiry && <p><a href={pageUrl('assistance', { topic: 'booking', id: booking.id })}>Ask an agent about this booking</a></p>}
+        {(tourPayment || booking.canPay) && <section className="surface p-3 mb-3">
+            <h2 className="h5">Tour payment</h2>
+            {tourPayment && <>
+                <p className="mb-2">{{ succeeded: 'Paid', processing: 'Awaiting gateway confirmation', failed: 'Last attempt declined' }[tourPayment.status]} · {tourPayment.currency} {tourPayment.amount}</p>
+                <p className="small text-break mb-2">Reference {tourPayment.transaction_id || tourPayment.reference}</p>
+            </>}
+            {booking.canPay && (data.user.role === 'customer' ? <a className="btn btn-primary" href={checkoutUrl(booking.id)}>Pay for trip</a> :
+                <p className="mb-0">Awaiting customer payment.</p>)}
+        </section>}
         {booking.canEdit && <ActionForm action="booking-update" className="surface p-4 mb-3">
             <h2 className="h4">Change booking request</h2>
             <div className="row g-3 mb-3">

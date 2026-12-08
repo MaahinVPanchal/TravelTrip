@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 require __DIR__ . '/app.php';
 require __DIR__ . '/operations.php';
+require __DIR__ . '/memberships.php';
+require __DIR__ . '/braintree-checkout.php';
+require __DIR__ . '/surprise-rewards.php';
 ini_set('session.use_strict_mode', '1');
 session_set_cookie_params([
     'httponly' => true,
@@ -45,6 +48,8 @@ try {
             redirect('login');
         }
         unset($user['session_version']);
+        $user['proExpiry'] = $user['role'] === 'customer' ? proExpiry((int) $user['id']) : null;
+        $user['surpriseCount'] = $user['proExpiry'] ? pendingSurpriseCount((int) $user['id']) : 0;
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -108,6 +113,9 @@ try {
                     $_SESSION = ['user_id' => $account['id'], 'last_activity' => $now,
                         'session_version' => (int) ($account['session_version'] ?? 0)];
                     $returnPage = field($_GET, 'return') === 'packing' ? 'packing' : 'package';
+                    if ($account['role'] === 'agent') {
+                        redirect('assistance');
+                    }
                     redirect($account['role'] === 'admin' ? 'admin' : ($id > 0 ? $returnPage : 'home'),
                         $id > 0 ? ['id' => $id] : []);
 
@@ -115,6 +123,105 @@ try {
                     $_SESSION = [];
                     session_regenerate_id(true);
                     redirect();
+
+                case 'surprise-spin':
+                case 'surprise-reserve':
+                    requireUser($user);
+                    if ($user['role'] !== 'customer') {
+                        throw new DomainException('Surprise rewards are for customers.');
+                    }
+                    $source = integer($_POST, 'source', 1, PHP_INT_MAX);
+                    $reserve = field($_POST, 'action') === 'surprise-reserve';
+                    $rewardId = claimSurprise((int) $user['id'], $source, $reserve, $_POST);
+                    if ($reserve) {
+                        $_SESSION['flash'] = 'Your complimentary trip request is awaiting confirmation.';
+                        redirect('booking', ['id' => $rewardId]);
+                    }
+                    redirect('surprise', ['reward' => $rewardId]);
+
+                case 'braintree-payment':
+                    requireUser($user);
+                    if ($page !== 'checkout' || $id < 0 || $user['role'] !== 'customer') {
+                        throw new DomainException('Open checkout from your customer account to pay.');
+                    }
+                    completeCheckout((int) $user['id'], braintreeConfig(), $_POST, $id);
+                    if ($id) {
+                        redirect('booking', ['id' => $id]);
+                    }
+                    redirect('membership');
+
+                case 'agent-create':
+                    requireUser($user, true);
+                    createAgent($_POST);
+                    $_SESSION['flash'] = 'Travel agent account created.';
+                    redirect('assistance');
+
+                case 'assistance-request':
+                    requireUser($user);
+                    requestAssistance($user, $_POST);
+                    $_SESSION['flash'] = 'Assistance request submitted.';
+                    redirect('assistance');
+
+                case 'assistance-assign':
+                    requireUser($user, true);
+                    $request = integer($_POST, 'request', 1, PHP_INT_MAX);
+                    $agent = integer($_POST, 'agent', 1, PHP_INT_MAX);
+                    $updated = query(
+                        "UPDATE agent_requests r JOIN users a ON a.id = ? AND a.role = 'agent'
+                         SET r.agent_id = a.id WHERE r.id = ? AND r.status = 'open' AND NOT (r.agent_id <=> a.id)",
+                        [$agent, $request]
+                    );
+                    if (!$updated->rowCount()) {
+                        throw new DomainException('Choose a different agent for an open request.');
+                    }
+                    $_SESSION['flash'] = 'Travel agent assigned.';
+                    redirect('assistance');
+
+                case 'assistance-resolve':
+                    requireUser($user);
+                    $request = integer($_POST, 'request', 1, PHP_INT_MAX);
+                    $response = field($_POST, 'response');
+                    if ($user['role'] !== 'agent' || $response === '' || mb_strlen($response) > 2000) {
+                        throw new DomainException('Enter a response of up to 2,000 characters for your assigned request.');
+                    }
+                    $updated = query(
+                        "UPDATE agent_requests SET response = ?, status = 'resolved'
+                         WHERE id = ? AND agent_id = ? AND status = 'open'", [$response, $request, $user['id']]
+                    );
+                    if (!$updated->rowCount()) {
+                        throw new DomainException('This request is no longer assigned to you or has already been resolved.');
+                    }
+                    $_SESSION['flash'] = 'Response sent to the customer.';
+                    redirect('assistance');
+
+                case 'assistance-book':
+                    requireUser($user);
+                    if ($user['role'] !== 'agent') {
+                        throw new DomainException('Only the assigned agent can create this booking.');
+                    }
+                    $request = integer($_POST, 'request', 1, PHP_INT_MAX);
+                    $packageId = integer($_POST, 'package', 1, PHP_INT_MAX);
+                    [$departure, $travelers] = readBookingDetails($_POST);
+                    $booking = transaction(static function () use ($user, $request, $packageId, $departure, $travelers): int {
+                        $assigned = query(
+                            "SELECT r.user_id, r.booking_id FROM agent_requests r
+                             LEFT JOIN customer_profiles c ON c.user_id = r.user_id
+                             WHERE r.id = ? AND r.agent_id = ? AND r.status = 'open' AND r.topic = 'booking'
+                             AND COALESCE(c.active, 1) = 1 FOR UPDATE", [$request, $user['id']]
+                        )->fetch();
+                        if (!$assigned) {
+                            throw new DomainException('This booking request is unavailable.');
+                        }
+                        if ($assigned['booking_id']) {
+                            return (int) $assigned['booking_id'];
+                        }
+                        $booking = submitBooking((int) $assigned['user_id'], (int) $user['id'], $packageId,
+                            $departure, $travelers, hash('sha256', 'agent-request:' . $request));
+                        query('UPDATE agent_requests SET booking_id = ? WHERE id = ?', [$booking, $request]);
+                        return $booking;
+                    });
+                    $_SESSION['flash'] = 'Booking request saved for the customer.';
+                    redirect('booking', ['id' => $booking]);
 
                 case 'customer-save':
                     requireUser($user, true);
@@ -138,25 +245,16 @@ try {
 
                 case 'book':
                     requireUser($user);
+                    if ($user['role'] === 'agent') {
+                        throw new DomainException('Travel agents work from assigned assistance requests.');
+                    }
                     [$departure, $travelers] = readBookingDetails($_POST);
                     $token = field($_POST, 'request_token');
                     if (!preg_match('/\A[a-f0-9]{64}\z/', $token)) {
                         throw new DomainException('Reload the package page before submitting.');
                     }
-                    transaction(static function () use ($user, $departure, $travelers, $token, $id): void {
-                        $requestKey = hash('sha256', $user['id'] . ':' . $token);
-                        $saved = query(
-                            'INSERT INTO bookings (user_id, package_id, departure, travelers, total, request_token)
-                             SELECT ?, id, ?, ?, price * ?, ? FROM tour_packages WHERE id = ? AND active = 1
-                             ON DUPLICATE KEY UPDATE request_token = bookings.request_token',
-                            [$user['id'], $departure, $travelers, $travelers, $requestKey, $id]
-                        );
-                        if ($saved->rowCount()) {
-                            recordBookingEvent((int) db()->lastInsertId(), (int) $user['id'], 'requested');
-                        } elseif (!query('SELECT id FROM bookings WHERE request_token = ?', [$requestKey])->fetch()) {
-                            throw new DomainException('This package is currently unavailable.');
-                        }
-                    });
+                    transaction(static fn(): int => submitBooking((int) $user['id'], (int) $user['id'],
+                        $id, $departure, $travelers, hash('sha256', $user['id'] . ':' . $token)));
                     $_SESSION['flash'] = 'Booking request submitted. You can track its status here.';
                     redirect('trips');
 
@@ -250,9 +348,73 @@ try {
         }
     }
 
+    if ($page === 'surprise' && (!$user || (!$user['proExpiry'] && $user['role'] !== 'admin'))) {
+        redirect('membership');
+    }
+
     switch ($page) {
+        case 'membership':
+            $plans = query("SELECT * FROM membership_plans ORDER BY fee")->fetchAll();
+            foreach ($plans as &$plan) {
+                if ($plan['code'] === 'pro') {
+                    try {
+                        $plan += braintreeOffer(braintreeConfig(), $plan);
+                    } catch (DomainException $exception) {
+                        $error = $exception->getMessage();
+                    }
+                }
+            }
+            unset($plan);
+            $payments = ($user['role'] ?? '') === 'customer' ? query(
+                'SELECT reference, transaction_id, amount, currency, status, created_at, expires_at FROM braintree_payments
+                 WHERE user_id = ? ORDER BY created_at DESC, reference LIMIT 20', [$user['id']]
+            )->fetchAll() : [];
+            break;
+
+        case 'checkout':
+            if (defined('TRAVELTRIP_JSON')) {
+                jsonResponse(['error' => 'Open the Braintree checkout page in your browser.'], 404);
+            }
+            requireUser($user);
+            $checkout = null;
+            $checkoutBooking = null;
+            if ($user['role'] !== 'customer') {
+                redirect('membership');
+            }
+            header('Cache-Control: no-store');
+            if (!$error) {
+                try {
+                    $checkoutBooking = $id > 0 ? payableTour($id, (int) $user['id']) : null;
+                    $plan = $checkoutBooking ? [] : query("SELECT * FROM membership_plans WHERE code = 'pro'")->fetch();
+                    $checkout = checkoutSession((int) $user['id'], braintreeConfig(), $plan, $checkoutBooking);
+                } catch (DomainException $exception) {
+                    $error = $exception->getMessage();
+                }
+            }
+            break;
+
+        case 'assistance':
+            requireUser($user);
+            $requests = assistanceRequests($user);
+            $agents = $user['role'] === 'admin' ? query(
+                "SELECT id, name, email FROM users WHERE role = 'agent' ORDER BY name, id"
+            )->fetchAll() : [];
+            $assistanceBookings = $user['proExpiry'] ? query(
+                BOOKING_SELECT . ' WHERE b.user_id = ? ORDER BY b.id DESC', [$user['id']]
+            )->fetchAll() : [];
+            $assistanceBookings = array_map(static fn(array $row): array => array_intersect_key(
+                $row, array_flip(['id', 'title', 'departure'])
+            ), $assistanceBookings);
+            $assistanceTopic = field($_GET, 'topic');
+            $agentPackages = $user['role'] === 'agent'
+                ? query('SELECT id, title FROM tour_packages WHERE active = 1 ORDER BY title')->fetchAll() : [];
+            $minDeparture = date('Y-m-d', strtotime('tomorrow'));
+            $maxDeparture = date('Y-m-d', strtotime('+2 years'));
+            break;
         case 'home':
         case 'surprise':
+            $rewards = !empty($user['proExpiry']) && $page === 'surprise' ? surpriseRewards((int) $user['id']) : [];
+            $selectedReward = (int) field($_GET, 'reward');
             $type = field($_GET, 'type');
             $budget = field($_GET, 'budget');
             $parameters = [];
@@ -299,6 +461,9 @@ try {
         case 'admin':
             $admin = $page === 'admin';
             requireUser($user, $admin);
+            if ($user['role'] === 'agent') {
+                redirect('assistance');
+            }
             $bookingStatus = field($_GET, 'status');
             $bookingStatus = in_array($bookingStatus, BOOKING_STATUSES, true) ? $bookingStatus : '';
             $conditions = $admin ? [] : ['b.user_id = ?'];
@@ -323,8 +488,10 @@ try {
         case 'booking':
             requireUser($user);
             $admin = $user['role'] === 'admin';
+            $agent = $user['role'] === 'agent';
             $booking = query(BOOKING_SELECT . ' WHERE b.id = ?', [$id])->fetch();
-            if (!$booking || (!$admin && (int) $booking['user_id'] !== (int) $user['id'])) {
+            if (!$booking || (!$admin && ($agent ? !assignedBooking($id, (int) $user['id'])
+                : (int) $booking['user_id'] !== (int) $user['id']))) {
                 $page = 'missing';
                 http_response_code(404);
                 break;
@@ -334,6 +501,7 @@ try {
                 unset($booking['name'], $booking['email']);
             }
             $booking += bookingOptions($booking, $admin);
+            $tourPayment = tourPaymentRecord($id);
             $history = query(
                 'SELECT e.id, e.action, e.status, e.departure, e.travelers, e.total, e.created_at, u.role AS actor_role
                  FROM booking_events e LEFT JOIN users u ON u.id = e.actor_id
@@ -419,7 +587,14 @@ try {
 
 if (defined('TRAVELTRIP_JSON')) {
     $data = match ($page) {
-        'home', 'surprise' => ['packages' => $packages],
+        'membership' => compact('plans', 'payments'),
+        'assistance' => compact('requests', 'agents', 'assistanceBookings', 'assistanceTopic', 'agentPackages', 'minDeparture', 'maxDeparture')
+            + ['assistanceTopics' => ASSISTANCE_TOPICS, 'selectedBooking' => $id],
+        'home' => ['packages' => $packages],
+        'surprise' => compact('packages', 'rewards', 'selectedReward') + [
+            'minDeparture' => date('Y-m-d', strtotime('tomorrow')),
+            'maxDeparture' => date('Y-m-d', strtotime('+2 years')),
+        ],
         'package' => [
             'package' => $package,
             'services' => array_column($services, 'name'),
@@ -430,7 +605,7 @@ if (defined('TRAVELTRIP_JSON')) {
         'packing' => ['package' => $package, 'items' => $items, 'checked' => $checked],
         'trips', 'admin' => ['bookings' => $bookings, 'bookingStatus' => $bookingStatus, 'bookingStatuses' => BOOKING_STATUSES]
             + ($page === 'admin' ? ['packages' => $packages] : []),
-        'booking' => ['booking' => $booking, 'history' => $history, 'minDeparture' => date('Y-m-d', strtotime('tomorrow')),
+        'booking' => ['booking' => $booking, 'history' => $history, 'tourPayment' => $tourPayment, 'minDeparture' => date('Y-m-d', strtotime('tomorrow')),
             'maxDeparture' => date('Y-m-d', strtotime('+2 years'))],
         'reports' => ['report' => $report, 'from' => $from, 'to' => $to],
         'customer' => ['customer' => $customer],
