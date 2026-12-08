@@ -348,7 +348,7 @@ try {
         }
     }
 
-    if ($page === 'surprise' && (!$user || (!$user['proExpiry'] && $user['role'] !== 'admin'))) {
+    if ($page === 'surprise' && empty($user['proExpiry'])) {
         redirect('membership');
     }
 
@@ -411,10 +411,12 @@ try {
             $minDeparture = date('Y-m-d', strtotime('tomorrow'));
             $maxDeparture = date('Y-m-d', strtotime('+2 years'));
             break;
-        case 'home':
         case 'surprise':
-            $rewards = !empty($user['proExpiry']) && $page === 'surprise' ? surpriseRewards((int) $user['id']) : [];
+            $rewards = !empty($user['proExpiry']) ? surpriseRewards((int) $user['id']) : [];
             $selectedReward = (int) field($_GET, 'reward');
+            break;
+
+        case 'home':
             $type = field($_GET, 'type');
             $budget = field($_GET, 'budget');
             $parameters = [];
@@ -431,13 +433,7 @@ try {
                     $error = $exception->getMessage();
                 }
             }
-            $packages = [];
-            if (!$error && $page === 'home') {
-                $packages = query($sql . ' ORDER BY p.id', $parameters)->fetchAll();
-            } elseif (!$error && isset($_GET['reveal'])) {
-                $sql .= ' AND EXISTS (SELECT 1 FROM surprise_destinations s WHERE s.destination_id = p.destination_id)';
-                $packages = query($sql . ' ORDER BY RAND() LIMIT 1', $parameters)->fetchAll();
-            }
+            $packages = $error ? [] : query($sql . ' ORDER BY p.id', $parameters)->fetchAll();
             break;
 
         case 'package':
@@ -591,7 +587,7 @@ if (defined('TRAVELTRIP_JSON')) {
         'assistance' => compact('requests', 'agents', 'assistanceBookings', 'assistanceTopic', 'agentPackages', 'minDeparture', 'maxDeparture')
             + ['assistanceTopics' => ASSISTANCE_TOPICS, 'selectedBooking' => $id],
         'home' => ['packages' => $packages],
-        'surprise' => compact('packages', 'rewards', 'selectedReward') + [
+        'surprise' => compact('rewards', 'selectedReward') + [
             'minDeparture' => date('Y-m-d', strtotime('tomorrow')),
             'maxDeparture' => date('Y-m-d', strtotime('+2 years')),
         ],

@@ -136,16 +136,14 @@ $activeNavigation = match ($page) {
         <?php require __DIR__ . '/checkout-view.php'; ?>
     <?php elseif (in_array($page, ['membership', 'assistance'], true)): ?>
         <?php require __DIR__ . '/membership-view.php'; ?>
-    <?php elseif (in_array($page, ['home', 'surprise'], true)): ?>
+    <?php elseif ($page === 'surprise'): ?>
+        <section class="container section-space member-page">
+            <h1 class="mb-4">Surprise Destination</h1>
+            <?php require __DIR__ . '/surprise-view.php'; ?>
+        </section>
+    <?php elseif ($page === 'home'): ?>
         <section class="container section-space" id="packages">
-            <?php if ($page === 'surprise'): ?>
-                <h1>Surprise Destination</h1>
-                <?php require __DIR__ . '/surprise-view.php'; ?>
-                <h2 class="h3 mt-5">Explore a surprise getaway</h2>
-                <p class="text-secondary">Choose a trip style or budget to find a package at its listed price.</p>
-            <?php else: ?>
-                <h2>Explore trips</h2>
-            <?php endif; ?>
+            <h2>Explore trips</h2>
             <form method="get" action="index.php#packages" class="surface row g-3 align-items-end mx-0 mb-4 p-3">
                 <input type="hidden" name="page" value="<?= e($page) ?>">
                 <div class="col-sm">
@@ -161,12 +159,8 @@ $activeNavigation = match ($page) {
                            value="<?= e($budget) ?>" placeholder="Any budget">
                 </div>
                 <div class="col-sm-auto">
-                    <?php if ($page === 'surprise'): ?>
-                        <button class="btn btn-primary" name="reveal" value="1">Reveal a trip</button>
-                    <?php else: ?>
-                        <button class="btn btn-primary">Filter trips</button>
-                        <a href="<?= e(url()) ?>#packages" class="btn btn-link">Clear</a>
-                    <?php endif; ?>
+                    <button class="btn btn-primary">Filter trips</button>
+                    <a href="<?= e(url()) ?>#packages" class="btn btn-link">Clear</a>
                 </div>
             </form>
             <?php if ($packages): ?>
@@ -175,7 +169,7 @@ $activeNavigation = match ($page) {
                         <div class="col-md-6 col-lg-4"><?php packageCard($trip); ?></div>
                     <?php endforeach; ?>
                 </div>
-            <?php elseif (!$error && ($page === 'home' || isset($_GET['reveal']))): ?>
+            <?php elseif (!$error): ?>
                 <p class="surface p-4">No trips match these filters. Try a different style or a higher budget.</p>
             <?php endif; ?>
         </section>

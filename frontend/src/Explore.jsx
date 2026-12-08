@@ -28,6 +28,7 @@ function TripCard({ trip }) {
 }
 
 function SurpriseWheel({ data, ActionForm }) {
+    const nextSpin = data.rewards.find(reward => !reward.prize_title);
     return <>
         <div className="surprise-stage">
             <div className={'surprise-wheel-box' + (data.selectedReward ? ' surprise-revealed' : '')} aria-hidden="true">
@@ -35,23 +36,31 @@ function SurpriseWheel({ data, ActionForm }) {
             </div>
             <div className="surprise-stage-content">
                 <h2>Spin for your next trip</h2>
-                <p>Each qualifying confirmed booking made during Pro unlocks one complimentary trip for one traveler.</p>
-                {!data.rewards.length && <a className="btn btn-sun" href={pageUrl('home') + '#packages'}>Browse tours</a>}
+                {nextSpin ? <>
+                    <p>Your payment for {nextSpin.title} unlocked a free trip for one traveler.</p>
+                    <ActionForm action="surprise-spin">
+                        <input type="hidden" name="source" value={nextSpin.id} />
+                        <button className="btn btn-sun">Spin the wheel</button>
+                    </ActionForm>
+                </> : !data.rewards.length && <>
+                    <p>Pay for an approved tour to unlock a free trip for one traveler with Pro.</p>
+                    <a className="btn btn-sun" href={pageUrl('trips')}>My bookings</a>
+                </>}
             </div>
         </div>
-        {data.rewards.map(reward => <article className="surface surprise-reward" key={reward.id}>
+        {data.rewards.filter(reward => reward.prize_title).map(reward => <article className="surface surprise-reward" key={reward.id}>
             {reward.prize_image && <img src={reward.prize_image} width="320" height="220" alt="" loading="lazy" />}
             <div>
                 <p className="meta mb-1">Reward from {reward.title} · Booking #{reward.id}</p>
-                <h3>{reward.prize_title || 'Your wheel spin is ready'}</h3>
-                {reward.prize_title && <p>{reward.prize_destination} · {reward.prize_days} days · ₹0 for one traveler</p>}
+                <h3>{reward.prize_title}</h3>
+                <p>{reward.prize_destination} · {reward.prize_days} days · ₹0 for one traveler</p>
                 {reward.reward_booking_id ? <a href={pageUrl('booking', { id: reward.reward_booking_id })}>View complimentary booking</a> :
-                    <ActionForm action={reward.prize_title ? 'surprise-reserve' : 'surprise-spin'}>
+                    <ActionForm action="surprise-reserve">
                         <input type="hidden" name="source" value={reward.id} />
-                        {reward.prize_title && <label className="form-label me-2">Departure
+                        <label className="form-label me-2">Departure
                             <input className="form-control mt-1" type="date" name="departure" min={data.minDeparture} max={data.maxDeparture} required />
-                        </label>}
-                        <button className="btn btn-primary">{reward.prize_title ? 'Request free trip' : 'Spin the wheel'}</button>
+                        </label>
+                        <button className="btn btn-primary">Request free trip</button>
                     </ActionForm>}
             </div>
         </article>)}
@@ -59,9 +68,14 @@ function SurpriseWheel({ data, ActionForm }) {
 }
 
 export function Explore({ data, params, ActionForm }) {
-    const surprise = data.page === 'surprise';
+    if (data.page === 'surprise') {
+        return <section className="container section-space member-page">
+            <h1 className="mb-4">Surprise Destination</h1>
+            <SurpriseWheel data={data} ActionForm={ActionForm} />
+        </section>;
+    }
     return <>
-        {!surprise && <section className="container pt-4 pt-lg-5">
+        <section className="container pt-4 pt-lg-5">
             <div className="travel-hero">
                 <div className="hero-copy">
                     <h1>Find your next<br /><em>getaway.</em></h1>
@@ -74,14 +88,9 @@ export function Explore({ data, params, ActionForm }) {
                 <img className="hero-image" alt="" fetchPriority="high"
                     src="https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1600&q=85" />
             </div>
-        </section>}
-        <section className={'container section-space' + (surprise ? ' narrow' : '')} id="packages">
-            {surprise ? <>
-                <h1>Surprise Destination</h1>
-                <SurpriseWheel data={data} ActionForm={ActionForm} />
-                <h2 className="h3 mt-5">Explore a surprise getaway</h2>
-                <p className="text-secondary">Choose a trip style or budget to find a package at its listed price.</p>
-            </> : <h2>Explore trips</h2>}
+        </section>
+        <section className="container section-space" id="packages">
+            <h2>Explore trips</h2>
             <form method="get" action="#packages" className="surface filter-panel row g-3 align-items-end mx-0 mb-4 p-3">
                 <input type="hidden" name="page" value={data.page} />
                 <div className="col-sm">
@@ -96,15 +105,13 @@ export function Explore({ data, params, ActionForm }) {
                         defaultValue={params.get('budget') || ''} placeholder="Any budget" />
                 </div>
                 <div className="col-sm-auto">
-                    {surprise ? <button className="btn btn-primary" name="reveal" value="1">Reveal a trip</button> : <>
-                        <button className="btn btn-primary">Filter trips</button>
-                        <a href={pageUrl('home') + '#packages'} className="btn btn-link">Clear</a>
-                    </>}
+                    <button className="btn btn-primary">Filter trips</button>
+                    <a href={pageUrl('home') + '#packages'} className="btn btn-link">Clear</a>
                 </div>
             </form>
             {data.packages.length > 0 ? <div className="row g-4">
-                {data.packages.map(trip => <div className={surprise ? 'col-12' : 'col-md-6 col-lg-4'} key={trip.id}><TripCard trip={trip} /></div>)}
-            </div> : !data.error && (!surprise || params.has('reveal')) &&
+                {data.packages.map(trip => <div className="col-md-6 col-lg-4" key={trip.id}><TripCard trip={trip} /></div>)}
+            </div> : !data.error &&
                 <p className="surface p-4">No trips match these filters. Try a different style or a higher budget.</p>}
         </section>
     </>;

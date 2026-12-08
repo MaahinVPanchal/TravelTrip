@@ -3,9 +3,7 @@
 declare(strict_types=1);
 
 const SURPRISE_ELIGIBILITY = "b.user_id = ? AND b.total > 0 AND b.status = 'confirmed'
-    AND EXISTS (SELECT 1 FROM tour_payments t WHERE t.booking_id = b.id AND t.status = 'succeeded')
-    AND EXISTS (SELECT 1 FROM braintree_payments m WHERE m.user_id = b.user_id
-        AND m.status = 'succeeded' AND m.created_at <= b.created_at AND m.expires_at > b.created_at)";
+    AND EXISTS (SELECT 1 FROM tour_payments t WHERE t.booking_id = b.id AND t.status = 'succeeded')";
 
 function surpriseRewards(int $userId): array
 {
@@ -45,7 +43,7 @@ function claimSurprise(int $userId, int $sourceId, bool $reserve, array $input):
         if (!$reserve) {
             if (!$reward) {
                 $choices = query(
-                    'SELECT p.id FROM tour_packages p JOIN surprise_destinations s ON s.destination_id = p.destination_id
+                    'SELECT p.id FROM tour_packages p
                      WHERE p.active = 1 AND p.destination_id <> (SELECT destination_id FROM tour_packages WHERE id = ?)',
                     [$source['package_id']]
                 )->fetchAll(PDO::FETCH_COLUMN);

@@ -43,7 +43,7 @@ Departure readiness is an optional follow-up. Public hosting has a separate chec
 | --- | --- |
 | System flow | Registration, sign-in, tour browsing, booking requests, admin approval, sandbox payment, weather, packing and Surprise Destination are implemented. Cart and save-for-later are pending. |
 | Context DFD | Customers, admins and agents interact with the app, and weather comes from an external API. E-tickets, invoices and outbound notifications are pending. |
-| Customer DFD | Registration, search, booking history, weather and checklists are implemented with the existing inputs. Surprise Destination uses trip type and budget. The diagram also shows duration, month and departure city filters. |
+| Customer DFD | Registration, search, booking history, weather and checklists are implemented. Surprise Destination uses a reward wheel for Pro customers with a paid tour. The diagram describes an earlier filter-based suggestion flow. |
 | Admin DFD | Customer, agent, package and booking management and booking reports are implemented. Destination administration and broader reports are pending. |
 | Travel-agent DFD | Admin-created agent accounts, sign-in, assigned requests and linked booking creation, updates and cancellation are implemented. Agent-owned catalog and service edits and agent reports are pending. |
 | ER diagram and data dictionary | Customers place bookings for packages, and packages belong to destinations. The schema uses shared user accounts, package-linked services, packing checklists keyed by user and package, and destination-linked Surprise Destination entries. Membership plans, Braintree payments and agent requests extend the diagram. |
@@ -62,7 +62,7 @@ An administrator opens **Travel agents** to create agent accounts and assign cus
 
 Standard and Pro customers can request a tour. Once an administrator confirms the request, its owner can open **Pay for trip** from **My bookings**. The Braintree Sandbox payment is recorded separately from membership payments. For a USD sandbox processing account, the tour checkout shows the INR booking total, the sandbox USD charge, and the configurable demo rate (`tour_usd_inr_per_dollar`, default ₹100 per USD). For an INR account it uses the original booking total. Paid or processing bookings require administrator support for cancellations because automatic refunds are pending.
 
-While Pro is active, paying for an approved tour requested within a successful Pro term unlocks a Surprise Destination wheel spin. The header and page banner show unclaimed rewards. Each spin selects an active package at a different destination and records it against the source booking. Reserving the prize creates a separate pending booking for one traveler at ₹0. The customer picks a departure date and an administrator confirms availability. The complimentary booking bypasses Braintree.
+An active Pro membership and an approved, paid tour unlock a Surprise Destination wheel spin. The header and page banner show unclaimed rewards. The wheel uses the next unclaimed booking and selects from the active tour catalog, excluding the original destination. Reserving the prize creates a separate pending booking for one traveler at ₹0. The customer picks a departure date and an administrator confirms availability. The complimentary booking bypasses Braintree.
 
 ## Commit and push README updates
 
